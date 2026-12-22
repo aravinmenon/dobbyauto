@@ -1,0 +1,90 @@
+const db = require('../config/db');
+const env = require('../config/env');
+
+function toRad(deg) {
+  return (deg * Math.PI) / 180;
+}
+
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+async function getRouteDistanceKm(pickupLat, pickupLng, dropLat, dropLng) {
+  const url = `${env.osrmBaseUrl}/route/v1/driving/${pickupLng},${pickupLat};${dropLng},${dropLat}?overview=false`;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+
+    if (res.ok) {
+      const data = await res.json();
+      const route = data?.routes?.[0];
+      if (route && typeof route.distance === 'number') {
+        return {
+          distanceKm: Math.max(0.2, Number((route.distance / 1000).toFixed(2))),
+          durationMin: Math.max(1, Math.round((route.duration || 0) / 60)),
+          source: 'osrm',
+        };
+      }
+    }
+  } catch {
+    // Fallback to Haversine * 1.3 road factor when OSRM is unreachable
+  }
+
+  const straight = haversineKm(pickupLat, pickupLng, dropLat, dropLng);
+  const approxRoad = Math.max(0.5, Number((straight * 1.3).toFixed(2)));
+  return {
+    distanceKm: approxRoad,
+    durationMin: Math.max(2, Math.round((approxRoad / 22) * 60)),
+    source: 'fallback',
+  };
+}
+
+function isNightHour(date = new Date()) {
+  const hour = date.getHours();
+  return hour >= 22 || hour < 5;
+}
+
+function calculateFare(config, distanceKm, now = new Date()) {
+  const baseFare = Number(config.base_fare);
+  const baseKm = Number(config.base_km);
+  const perKmRate = Number(config.per_km_rate);
+  const nightMultiplier = Number(config.night_multiplier || 1);
+
+  const extraKm = Math.max(0, distanceKm - baseKm);
+  let fare = baseFare + extraKm * perKmRate;
+
+  const night = isNightHour(now);
+  if (night) {
+    fare *= nightMultiplier;
+  }
+
+  return {
+    estimatedFare: Math.round(fare),
+    isNight: night,
+  };
+}
+
+async function getActiveFareConfig(city = 'Kaveripattinam', vehicleType = 'auto', tripType = 'local') {
+  const { rows } = await db.query(
+    `SELECT * FROM fare_configs
+     WHERE city = $1 AND vehicle_type = $2 AND trip_type = $3 AND is_active = TRUE
+     LIMIT 1`,
+    [city, vehicleType, tripType]
+  );
+  return rows[0] || null;
+}
+
+module.exports = {
+  haversineKm,
+  getRouteDistanceKm,
+  calculateFare,
+  getActiveFareConfig,
+};

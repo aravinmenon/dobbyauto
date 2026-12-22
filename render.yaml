@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: dobbyauto
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "20"
+      - key: DEMO_MODE
+        value: "true"
+      - key: AUTH_MODE
+        value: dev
+      - key: CORS_ORIGIN
+        value: "*"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: FREE_SMS
+        value: "true"
+      - key: TEXTBELT_API_KEY
+        value: textbelt
+      - key: FREE_WHATSAPP_GATEWAY
+        value: "true"
+      - key: UPLOAD_DIR
+        value: ./backend/uploads

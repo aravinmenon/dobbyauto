@@ -1,0 +1,742 @@
+const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
+
+const uuid = () => crypto.randomUUID();
+const nowIso = () => new Date().toISOString();
+
+function createInitialState() {
+  const adminId = '11111111-1111-4111-8111-111111111111';
+  const custId = '22222222-2222-4222-8222-222222222222';
+  const drv1Id = '33333333-3333-4333-8333-333333333331';
+  const drv2Id = '33333333-3333-4333-8333-333333333332';
+  const drv3Id = '33333333-3333-4333-8333-333333333333';
+  const fareId = '44444444-4444-4444-8444-444444444441';
+
+  const adminHash = bcrypt.hashSync('admin1234', 10);
+
+  return {
+    users: [
+      {
+        id: adminId,
+        name: 'Kaveripattinam Admin',
+        phone: '9000000001',
+        email: 'admin@dobbyauto.in',
+        password_hash: adminHash,
+        role: 'admin',
+        language: 'en',
+        emergency_contact: null,
+        fcm_token: null,
+        is_active: true,
+        created_at: nowIso(),
+      },
+      {
+        id: custId,
+        name: 'Aravindhan',
+        phone: '9876543210',
+        email: 'aravindhan@example.com',
+        password_hash: null,
+        role: 'customer',
+        language: 'ta',
+        emergency_contact: '9876500000',
+        fcm_token: null,
+        is_active: true,
+        created_at: nowIso(),
+      },
+      {
+        id: drv1Id,
+        name: 'Senthil Kumar',
+        phone: '9111111111',
+        email: null,
+        password_hash: null,
+        role: 'driver',
+        language: 'ta',
+        emergency_contact: null,
+        fcm_token: null,
+        is_active: true,
+        created_at: nowIso(),
+      },
+      {
+        id: drv2Id,
+        name: 'Murugan S',
+        phone: '9222222222',
+        email: null,
+        password_hash: null,
+        role: 'driver',
+        language: 'ta',
+        emergency_contact: null,
+        fcm_token: null,
+        is_active: true,
+        created_at: nowIso(),
+      },
+      {
+        id: drv3Id,
+        name: 'Karthik R',
+        phone: '9333333333',
+        email: null,
+        password_hash: null,
+        role: 'driver',
+        language: 'ta',
+        emergency_contact: null,
+        fcm_token: null,
+        is_active: true,
+        created_at: nowIso(),
+      },
+    ],
+    drivers: [
+      {
+        user_id: drv1Id,
+        vehicle_type: 'auto',
+        vehicle_number: 'TN-24-AB-1042',
+        license_number: 'TN2420200012345',
+        approval_status: 'approved',
+        is_online: true,
+        upi_id: 'senthil.auto@okaxis',
+        commission_balance: '18.00',
+        rating_avg: '4.85',
+        total_trips: 14,
+        created_at: nowIso(),
+      },
+      {
+        user_id: drv2Id,
+        vehicle_type: 'auto',
+        vehicle_number: 'TN-24-CD-2088',
+        license_number: 'TN2420190054321',
+        approval_status: 'approved',
+        is_online: true,
+        upi_id: 'murugan.auto@ybl',
+        commission_balance: '24.00',
+        rating_avg: '4.70',
+        total_trips: 9,
+        created_at: nowIso(),
+      },
+      {
+        user_id: drv3Id,
+        vehicle_type: 'auto',
+        vehicle_number: 'TN-24-EF-3311',
+        license_number: 'TN2420220099887',
+        approval_status: 'pending',
+        is_online: false,
+        upi_id: 'karthik.auto@okicici',
+        commission_balance: '0.00',
+        rating_avg: '5.00',
+        total_trips: 0,
+        created_at: nowIso(),
+      },
+    ],
+    driver_documents: [
+      {
+        id: uuid(),
+        driver_id: drv3Id,
+        doc_type: 'dl',
+        file_path: 'demo-dl.jpg',
+        status: 'pending',
+        rejection_reason: null,
+        uploaded_at: nowIso(),
+      },
+      {
+        id: uuid(),
+        driver_id: drv3Id,
+        doc_type: 'rc',
+        file_path: 'demo-rc.jpg',
+        status: 'pending',
+        rejection_reason: null,
+        uploaded_at: nowIso(),
+      },
+    ],
+    fare_configs: [
+      {
+        id: fareId,
+        city: 'Kaveripattinam',
+        vehicle_type: 'auto',
+        trip_type: 'local',
+        base_fare: '40.00',
+        base_km: '1.50',
+        per_km_rate: '18.00',
+        per_min_rate: '0.00',
+        night_multiplier: '1.25',
+        commission_percent: '10.00',
+        is_active: true,
+      },
+      {
+        id: '44444444-4444-4444-8444-444444444442',
+        city: 'Kaveripattinam',
+        vehicle_type: 'mini',
+        trip_type: 'local',
+        base_fare: '199.00',
+        base_km: '4.00',
+        per_km_rate: '22.00',
+        per_min_rate: '0.00',
+        night_multiplier: '1.25',
+        commission_percent: '10.00',
+        is_active: true,
+      },
+      {
+        id: '44444444-4444-4444-8444-444444444443',
+        city: 'Kaveripattinam',
+        vehicle_type: 'suv',
+        trip_type: 'local',
+        base_fare: '499.00',
+        base_km: '5.00',
+        per_km_rate: '35.00',
+        per_min_rate: '0.00',
+        night_multiplier: '1.25',
+        commission_percent: '10.00',
+        is_active: true,
+      },
+    ],
+    trips: [],
+    ratings: [],
+    complaints: [],
+    sos_alerts: [],
+    commission_ledger: [],
+  };
+}
+
+let state = createInitialState();
+
+function resetDemoState() {
+  state = createInitialState();
+}
+
+function getDemoState() {
+  return state;
+}
+
+async function demoQuery(text, params = []) {
+  const sql = text.replace(/\s+/g, ' ').trim();
+
+  // USERS
+  if (sql.startsWith('SELECT * FROM users WHERE phone = $1')) {
+    return { rows: state.users.filter((u) => u.phone === params[0]) };
+  }
+  if (sql.startsWith('INSERT INTO users (name, phone, email, role, language)')) {
+    const user = {
+      id: uuid(),
+      name: params[0],
+      phone: params[1],
+      email: params[2],
+      password_hash: null,
+      role: params[3],
+      language: params[4],
+      emergency_contact: null,
+      fcm_token: null,
+      is_active: true,
+      created_at: nowIso(),
+    };
+    state.users.push(user);
+    return { rows: [user] };
+  }
+  if (sql.includes("SELECT COUNT(*)::int AS cnt FROM users WHERE role = 'admin'")) {
+    return { rows: [{ cnt: state.users.filter((u) => u.role === 'admin').length }] };
+  }
+  if (sql.startsWith('INSERT INTO users (name, phone, password_hash, role')) {
+    const user = {
+      id: uuid(),
+      name: params[0],
+      phone: params[1],
+      email: null,
+      password_hash: params[2],
+      role: 'admin',
+      language: 'en',
+      emergency_contact: null,
+      fcm_token: null,
+      is_active: true,
+      created_at: nowIso(),
+    };
+    state.users.push(user);
+    return { rows: [user] };
+  }
+  if (sql.includes("FROM users WHERE phone = $1 AND role = 'admin'")) {
+    return { rows: state.users.filter((u) => u.phone === params[0] && u.role === 'admin') };
+  }
+  if (sql.includes('FROM users WHERE id = $1')) {
+    return { rows: state.users.filter((u) => u.id === params[0]) };
+  }
+  if (sql.startsWith('UPDATE users SET language = $1 WHERE id = $2')) {
+    const u = state.users.find((x) => x.id === params[1]);
+    if (u) u.language = params[0];
+    return { rows: u ? [u] : [] };
+  }
+  if (sql.startsWith('UPDATE users SET fcm_token = $1 WHERE id = $2')) {
+    const u = state.users.find((x) => x.id === params[1]);
+    if (u) u.fcm_token = params[0];
+    return { rows: u ? [u] : [] };
+  }
+  if (sql.startsWith('UPDATE users SET emergency_contact = $1 WHERE id = $2')) {
+    const u = state.users.find((x) => x.id === params[1]);
+    if (u) u.emergency_contact = params[0];
+    return { rows: u ? [u] : [] };
+  }
+  if (sql.startsWith('SELECT id, fcm_token FROM users WHERE id = ANY($1::uuid[])')) {
+    const ids = params[0] || [];
+    return { rows: state.users.filter((u) => ids.includes(u.id) && u.fcm_token) };
+  }
+  if (sql.startsWith('SELECT id, phone, fcm_token FROM users WHERE id = ANY($1::uuid[])')) {
+    const ids = params[0] || [];
+    return { rows: state.users.filter((u) => ids.includes(u.id)) };
+  }
+  if (sql.startsWith('SELECT fcm_token, language FROM users WHERE id = $1')) {
+    return { rows: state.users.filter((u) => u.id === params[0]) };
+  }
+  if (sql.startsWith('SELECT fcm_token, language, phone, name FROM users WHERE id = $1')) {
+    return { rows: state.users.filter((u) => u.id === params[0]) };
+  }
+
+  // FARE CONFIGS
+  if (sql.includes('FROM fare_configs WHERE city = $1 AND vehicle_type = $2 AND trip_type = $3')) {
+    return {
+      rows: state.fare_configs.filter(
+        (f) => f.city === params[0] && f.vehicle_type === params[1] && f.trip_type === params[2] && f.is_active
+      ),
+    };
+  }
+  if (sql.startsWith('SELECT * FROM fare_configs ORDER BY')) {
+    return { rows: [...state.fare_configs] };
+  }
+  if (sql.startsWith('UPDATE fare_configs SET base_fare = $1')) {
+    const f = state.fare_configs.find((x) => x.id === params[6]);
+    if (!f) return { rows: [] };
+    f.base_fare = Number(params[0]).toFixed(2);
+    f.base_km = Number(params[1]).toFixed(2);
+    f.per_km_rate = Number(params[2]).toFixed(2);
+    f.night_multiplier = Number(params[3]).toFixed(2);
+    f.commission_percent = Number(params[4]).toFixed(2);
+    f.is_active = Boolean(params[5]);
+    return { rows: [f] };
+  }
+
+  // DRIVERS
+  if (sql.startsWith('INSERT INTO drivers (user_id, vehicle_type, vehicle_number, license_number, upi_id)')) {
+    let drv = state.drivers.find((d) => d.user_id === params[0]);
+    if (drv) {
+      drv.vehicle_type = params[1];
+      drv.vehicle_number = params[2];
+      drv.license_number = params[3];
+      drv.upi_id = params[4];
+    } else {
+      drv = {
+        user_id: params[0],
+        vehicle_type: params[1],
+        vehicle_number: params[2],
+        license_number: params[3],
+        approval_status: 'pending',
+        is_online: false,
+        upi_id: params[4],
+        commission_balance: '0.00',
+        rating_avg: '5.00',
+        total_trips: 0,
+        created_at: nowIso(),
+      };
+      state.drivers.push(drv);
+    }
+    return { rows: [drv] };
+  }
+  if (sql.startsWith('SELECT * FROM drivers WHERE user_id = $1')) {
+    return { rows: state.drivers.filter((d) => d.user_id === params[0]) };
+  }
+  if (sql.startsWith('SELECT commission_balance FROM drivers WHERE user_id = $1')) {
+    return { rows: state.drivers.filter((d) => d.user_id === params[0]) };
+  }
+  if (sql.startsWith('UPDATE drivers SET is_online = $1 WHERE user_id = $2')) {
+    const d = state.drivers.find((x) => x.user_id === params[1]);
+    if (d) d.is_online = params[0];
+    return { rows: d ? [d] : [] };
+  }
+  if (sql.includes('FROM users u JOIN drivers d ON d.user_id = u.id WHERE u.id = $1')) {
+    const u = state.users.find((x) => x.id === params[0]);
+    const d = state.drivers.find((x) => x.user_id === params[0]);
+    if (!u || !d) return { rows: [] };
+    return {
+      rows: [{
+        name: u.name,
+        phone: u.phone,
+        vehicle_number: d.vehicle_number,
+        upi_id: d.upi_id,
+        rating_avg: d.rating_avg,
+      }],
+    };
+  }
+  if (sql.includes('FROM drivers d JOIN users u ON u.id = d.user_id LEFT JOIN driver_documents')) {
+    const rows = state.drivers.map((d) => {
+      const u = state.users.find((x) => x.id === d.user_id) || {};
+      const docs = state.driver_documents
+        .filter((doc) => doc.driver_id === d.user_id)
+        .map((doc) => ({
+          id: doc.id,
+          doc_type: doc.doc_type,
+          status: doc.status,
+          uploaded_at: doc.uploaded_at,
+        }));
+      return {
+        ...d,
+        name: u.name,
+        phone: u.phone,
+        user_created_at: u.created_at,
+        documents: docs,
+      };
+    });
+    return { rows };
+  }
+  if (sql.startsWith('UPDATE drivers SET approval_status = $1')) {
+    const d = state.drivers.find((x) => x.user_id === params[1]);
+    if (!d) return { rows: [] };
+    d.approval_status = params[0];
+    if (params[0] !== 'approved') d.is_online = false;
+    return { rows: [d] };
+  }
+  if (sql.startsWith('UPDATE drivers SET commission_balance = GREATEST(0, commission_balance - $1)')) {
+    const d = state.drivers.find((x) => x.user_id === params[1]);
+    if (!d) return { rows: [] };
+    d.commission_balance = Math.max(0, Number(d.commission_balance) - Number(params[0])).toFixed(2);
+    return { rows: [d] };
+  }
+  if (sql.startsWith('UPDATE drivers SET total_trips = total_trips + 1')) {
+    const d = state.drivers.find((x) => x.user_id === params[1]);
+    if (d) {
+      d.total_trips += 1;
+      d.commission_balance = (Number(d.commission_balance) + Number(params[0])).toFixed(2);
+    }
+    return { rows: d ? [d] : [] };
+  }
+  if (sql.startsWith('UPDATE drivers SET rating_avg =')) {
+    const d = state.drivers.find((x) => x.user_id === params[0]);
+    if (d) {
+      const driverRatings = state.ratings.filter((r) => r.to_user_id === params[0]);
+      if (driverRatings.length > 0) {
+        const avg = driverRatings.reduce((sum, r) => sum + r.stars, 0) / driverRatings.length;
+        d.rating_avg = avg.toFixed(2);
+      }
+    }
+    return { rows: d ? [d] : [] };
+  }
+
+  // DRIVER DOCUMENTS
+  if (sql.startsWith('SELECT id, doc_type, status, rejection_reason, uploaded_at FROM driver_documents')) {
+    return { rows: state.driver_documents.filter((doc) => doc.driver_id === params[0]) };
+  }
+  if (sql.startsWith('INSERT INTO driver_documents')) {
+    const doc = {
+      id: uuid(),
+      driver_id: params[0],
+      doc_type: params[1],
+      file_path: params[2],
+      status: 'pending',
+      rejection_reason: null,
+      uploaded_at: nowIso(),
+    };
+    state.driver_documents.push(doc);
+    return { rows: [doc] };
+  }
+  if (sql.startsWith('SELECT file_path FROM driver_documents WHERE id = $1')) {
+    return { rows: state.driver_documents.filter((doc) => doc.id === params[0] && doc.driver_id === params[1]) };
+  }
+  if (sql.startsWith("UPDATE driver_documents SET status = 'approved' WHERE driver_id = $1")) {
+    state.driver_documents.filter((d) => d.driver_id === params[0]).forEach((d) => { d.status = 'approved'; });
+    return { rows: [] };
+  }
+
+  // TRIPS
+  if (sql.includes("WHERE customer_id = $1 AND status IN ('requested', 'accepted', 'arrived', 'started')")) {
+    return {
+      rows: state.trips.filter(
+        (t) => t.customer_id === params[0] && ['requested', 'accepted', 'arrived', 'started'].includes(t.status)
+      ),
+    };
+  }
+  if (sql.startsWith('INSERT INTO trips')) {
+    const trip = {
+      id: uuid(),
+      customer_id: params[0],
+      driver_id: null,
+      vehicle_type: params[1],
+      trip_type: params[2],
+      pickup_lat: params[3],
+      pickup_lng: params[4],
+      pickup_address: params[5],
+      drop_lat: params[6],
+      drop_lng: params[7],
+      drop_address: params[8],
+      estimated_km: String(params[9]),
+      estimated_fare: Number(params[10]).toFixed(2),
+      final_fare: null,
+      commission_amount: '0.00',
+      ride_otp: params[11],
+      payment_method: params[12],
+      payment_status: 'pending',
+      status: 'requested',
+      cancelled_by: null,
+      cancel_reason: null,
+      created_at: nowIso(),
+      started_at: null,
+      completed_at: null,
+    };
+    state.trips.unshift(trip);
+    return { rows: [trip] };
+  }
+  if (sql.includes('WHERE t.driver_id = $1') && sql.includes("t.status IN ('requested', 'accepted', 'arrived', 'started')")) {
+    const t = state.trips.find(
+      (x) => x.driver_id === params[0] && ['requested', 'accepted', 'arrived', 'started'].includes(x.status)
+    );
+    if (!t) return { rows: [] };
+    const du = state.users.find((u) => u.id === t.driver_id) || {};
+    const d = state.drivers.find((drv) => drv.user_id === t.driver_id) || {};
+    const cu = state.users.find((u) => u.id === t.customer_id) || {};
+    return {
+      rows: [{
+        ...t,
+        driver_name: du.name || null,
+        driver_phone: du.phone || null,
+        vehicle_number: d.vehicle_number || null,
+        driver_upi_id: d.upi_id || null,
+        driver_rating: d.rating_avg || null,
+        customer_name: cu.name || null,
+        customer_phone: cu.phone || null,
+      }],
+    };
+  }
+  if (sql.includes('WHERE t.customer_id = $1') && sql.includes("t.status IN ('requested', 'accepted', 'arrived', 'started')")) {
+    const t = state.trips.find(
+      (x) => x.customer_id === params[0] && ['requested', 'accepted', 'arrived', 'started'].includes(x.status)
+    );
+    if (!t) return { rows: [] };
+    const du = state.users.find((u) => u.id === t.driver_id) || {};
+    const d = state.drivers.find((drv) => drv.user_id === t.driver_id) || {};
+    return {
+      rows: [{
+        ...t,
+        driver_name: du.name || null,
+        driver_phone: du.phone || null,
+        vehicle_number: d.vehicle_number || null,
+        driver_upi_id: d.upi_id || null,
+        driver_rating: d.rating_avg || null,
+      }],
+    };
+  }
+  if (sql.includes('WHERE t.driver_id = $1 ORDER BY t.created_at DESC')) {
+    const rows = state.trips
+      .filter((t) => t.driver_id === params[0])
+      .map((t) => {
+        const du = state.users.find((u) => u.id === t.driver_id) || {};
+        const d = state.drivers.find((drv) => drv.user_id === t.driver_id) || {};
+        return { ...t, driver_name: du.name || null, vehicle_number: d.vehicle_number || null };
+      });
+    return { rows };
+  }
+  if (sql.includes('WHERE t.customer_id = $1 ORDER BY t.created_at DESC')) {
+    const rows = state.trips
+      .filter((t) => t.customer_id === params[0])
+      .map((t) => {
+        const du = state.users.find((u) => u.id === t.driver_id) || {};
+        const d = state.drivers.find((drv) => drv.user_id === t.driver_id) || {};
+        return { ...t, driver_name: du.name || null, vehicle_number: d.vehicle_number || null };
+      });
+    return { rows };
+  }
+  if (sql.startsWith('SELECT * FROM trips WHERE id = $1 AND customer_id = $2')) {
+    return { rows: state.trips.filter((t) => t.id === params[0] && t.customer_id === params[1]) };
+  }
+  if (sql.startsWith('SELECT * FROM trips WHERE id = $1 AND driver_id = $2 AND status = \'started\'')) {
+    return { rows: state.trips.filter((t) => t.id === params[0] && t.driver_id === params[1] && t.status === 'started') };
+  }
+  if (sql.startsWith('SELECT * FROM trips WHERE id = $1 AND driver_id = $2')) {
+    return { rows: state.trips.filter((t) => t.id === params[0] && t.driver_id === params[1]) };
+  }
+  if (sql.startsWith('SELECT * FROM trips WHERE id = $1')) {
+    return { rows: state.trips.filter((t) => t.id === params[0]) };
+  }
+  if (sql.includes("t.status = 'requested'") && sql.includes('t.driver_id IS NULL')) {
+    const rows = state.trips
+      .filter((t) => t.status === 'requested' && !t.driver_id)
+      .map((t) => {
+        const cu = state.users.find((u) => u.id === t.customer_id) || {};
+        return { ...t, customer_name: cu.name || null, customer_phone: cu.phone || null };
+      });
+    return { rows };
+  }
+  if (sql.startsWith("UPDATE trips SET status = 'cancelled'")) {
+    const t = state.trips.find((x) => x.id === params[2]);
+    if (!t) return { rows: [] };
+    t.status = 'cancelled';
+    t.cancelled_by = params[0];
+    t.cancel_reason = params[1];
+    return { rows: [t] };
+  }
+  if (sql.startsWith("UPDATE trips SET driver_id = $1, status = 'accepted'")) {
+    const t = state.trips.find((x) => x.id === params[1] && x.status === 'requested' && !x.driver_id);
+    if (!t) return { rows: [] };
+    t.driver_id = params[0];
+    t.status = 'accepted';
+    return { rows: [t] };
+  }
+  if (sql.startsWith("UPDATE trips SET status = 'arrived'")) {
+    const t = state.trips.find((x) => x.id === params[0] && x.driver_id === params[1] && x.status === 'accepted');
+    if (!t) return { rows: [] };
+    t.status = 'arrived';
+    return { rows: [t] };
+  }
+  if (sql.startsWith("UPDATE trips SET status = 'started'")) {
+    const t = state.trips.find((x) => x.id === params[0]);
+    if (!t) return { rows: [] };
+    t.status = 'started';
+    t.started_at = nowIso();
+    return { rows: [t] };
+  }
+  if (sql.startsWith("UPDATE trips SET status = 'completed'")) {
+    const t = state.trips.find((x) => x.id === params[3]);
+    if (!t) return { rows: [] };
+    t.status = 'completed';
+    t.final_fare = Number(params[0]).toFixed(2);
+    t.commission_amount = Number(params[1]).toFixed(2);
+    t.payment_method = params[2];
+    t.payment_status = 'paid';
+    t.completed_at = nowIso();
+    return { rows: [t] };
+  }
+  if (sql.includes("WHERE driver_id = $1 AND status = 'completed'")) {
+    const completed = state.trips.filter((t) => t.driver_id === params[0] && t.status === 'completed');
+    return {
+      rows: [{
+        completed_trips: completed.length,
+        total_fare_collected: completed.reduce((s, t) => s + Number(t.final_fare || 0), 0).toFixed(2),
+        total_commission: completed.reduce((s, t) => s + Number(t.commission_amount || 0), 0).toFixed(2),
+      }],
+    };
+  }
+  if (sql.includes("WHERE t.status IN ('requested', 'accepted', 'arrived', 'started')")) {
+    const rows = state.trips
+      .filter((t) => ['requested', 'accepted', 'arrived', 'started'].includes(t.status))
+      .map((t) => {
+        const cu = state.users.find((u) => u.id === t.customer_id) || {};
+        const du = state.users.find((u) => u.id === t.driver_id) || {};
+        const d = state.drivers.find((drv) => drv.user_id === t.driver_id) || {};
+        return {
+          ...t,
+          customer_name: cu.name,
+          customer_phone: cu.phone,
+          driver_name: du.name || null,
+          driver_phone: du.phone || null,
+          vehicle_number: d.vehicle_number || null,
+        };
+      });
+    return { rows };
+  }
+
+  // RATINGS
+  if (sql.startsWith('INSERT INTO ratings')) {
+    const existing = state.ratings.find((r) => r.trip_id === params[0]);
+    if (existing) {
+      const err = new Error('Duplicate rating');
+      err.code = '23505';
+      throw err;
+    }
+    const r = {
+      id: uuid(),
+      trip_id: params[0],
+      from_user_id: params[1],
+      to_user_id: params[2],
+      stars: params[3],
+      comment: params[4],
+      created_at: nowIso(),
+    };
+    state.ratings.push(r);
+    return { rows: [r] };
+  }
+
+  // SOS ALERTS
+  if (sql.startsWith('INSERT INTO sos_alerts')) {
+    const alert = {
+      id: uuid(),
+      trip_id: params[0],
+      user_id: params[1],
+      lat: params[2],
+      lng: params[3],
+      status: 'active',
+      created_at: nowIso(),
+    };
+    state.sos_alerts.unshift(alert);
+    return { rows: [alert] };
+  }
+  if (sql.includes('FROM sos_alerts s JOIN users u')) {
+    const rows = state.sos_alerts.map((s) => {
+      const u = state.users.find((x) => x.id === s.user_id) || {};
+      return { ...s, name: u.name, phone: u.phone, emergency_contact: u.emergency_contact };
+    });
+    return { rows };
+  }
+  if (sql.startsWith("UPDATE sos_alerts SET status = 'resolved'")) {
+    const s = state.sos_alerts.find((x) => x.id === params[0]);
+    if (!s) return { rows: [] };
+    s.status = 'resolved';
+    return { rows: [s] };
+  }
+
+  // COMPLAINTS
+  if (sql.startsWith('INSERT INTO complaints')) {
+    const c = {
+      id: uuid(),
+      trip_id: params[0],
+      raised_by_user_id: params[1],
+      category: params[2],
+      description: params[3],
+      status: 'open',
+      admin_note: null,
+      created_at: nowIso(),
+    };
+    state.complaints.unshift(c);
+    return { rows: [c] };
+  }
+  if (sql.includes('FROM complaints c JOIN users u')) {
+    const rows = state.complaints.map((c) => {
+      const u = state.users.find((x) => x.id === c.raised_by_user_id) || {};
+      return { ...c, user_name: u.name, user_phone: u.phone };
+    });
+    return { rows };
+  }
+  if (sql.startsWith('UPDATE complaints SET status = $1')) {
+    const c = state.complaints.find((x) => x.id === params[2]);
+    if (!c) return { rows: [] };
+    c.status = params[0];
+    if (params[1] != null) c.admin_note = params[1];
+    return { rows: [c] };
+  }
+
+  // COMMISSION LEDGER
+  if (sql.startsWith('INSERT INTO commission_ledger')) {
+    const entry = {
+      id: uuid(),
+      driver_id: params[0],
+      trip_id: sql.includes('trip_fee') ? params[1] : null,
+      amount: Number(sql.includes('trip_fee') ? params[2] : params[1]).toFixed(2),
+      type: sql.includes('trip_fee') ? 'trip_fee' : 'settlement',
+      note: sql.includes('trip_fee') ? params[3] : params[2],
+      created_at: nowIso(),
+    };
+    state.commission_ledger.unshift(entry);
+    return { rows: [entry] };
+  }
+  if (sql.startsWith('SELECT * FROM commission_ledger WHERE driver_id = $1')) {
+    return { rows: state.commission_ledger.filter((l) => l.driver_id === params[0]).slice(0, 20) };
+  }
+
+  // ADMIN SUMMARY REPORT
+  if (sql.includes('AS total_completed_trips')) {
+    const completed = state.trips.filter((t) => t.status === 'completed');
+    const todayPrefix = new Date().toISOString().slice(0, 10);
+    const todayCompleted = completed.filter((t) => (t.completed_at || '').startsWith(todayPrefix));
+    return {
+      rows: [{
+        total_completed_trips: completed.length,
+        today_completed_trips: todayCompleted.length,
+        total_gmv: completed.reduce((s, t) => s + Number(t.final_fare || 0), 0).toFixed(2),
+        total_commission: completed.reduce((s, t) => s + Number(t.commission_amount || 0), 0).toFixed(2),
+        approved_drivers: state.drivers.filter((d) => d.approval_status === 'approved').length,
+        online_drivers: state.drivers.filter((d) => d.is_online).length,
+        active_sos: state.sos_alerts.filter((s) => s.status === 'active').length,
+      }],
+    };
+  }
+
+  throw new Error(`[DEMO_MODE] Unhandled SQL query: ${sql}`);
+}
+
+module.exports = { demoQuery, resetDemoState, getDemoState };

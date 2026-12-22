@@ -1,0 +1,59 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+process.env.NODE_ENV = 'test';
+process.env.DEMO_MODE = 'true';
+process.env.AUTH_MODE = 'dev';
+process.env.JWT_SECRET = 'test_secret_key_for_unit_tests_only_12345';
+process.env.FREE_SMS = 'false';
+process.env.FREE_WHATSAPP_GATEWAY = 'false';
+process.env.TEXTBELT_API_KEY = '';
+
+const {
+  normalizePhone,
+  maskPhone,
+  whatsappDeepLink,
+  smsDeepLink,
+  rideRequestText,
+  notifyPhone,
+  providerStatus,
+} = require('../src/services/notifyService');
+
+test('normalizes Indian phone numbers and builds free deep links', () => {
+  assert.equal(normalizePhone('+91 91111 11111'), '9111111111');
+  assert.equal(maskPhone('9111111111'), '******1111');
+  assert.match(whatsappDeepLink('9111111111', 'New ride'), /^https:\/\/wa\.me\/919111111111\?text=/);
+  assert.match(smsDeepLink('9111111111', 'New ride'), /^sms:\+919111111111\?body=/);
+});
+
+test('ride request text includes pickup, drop, and fare without ride OTP', () => {
+  const text = rideRequestText({
+    vehicle_type: 'auto',
+    pickup_address: 'Bus Stand',
+    drop_address: 'Market',
+    estimated_fare: 40,
+    ride_otp: '4321',
+  });
+  assert.match(text, /Bus Stand/);
+  assert.match(text, /Market/);
+  assert.match(text, /Rs.40/);
+  assert.equal(text.includes('4321'), false);
+});
+
+test('demo notify sends OTP over free SMS and WhatsApp fallbacks', async () => {
+  const result = await notifyPhone('9597072006', 'Your TN Ride OTP is 1234. Valid for 5 minutes.', { otp: '1234' });
+  assert.equal(result.sms.ok, true);
+  assert.equal(result.whatsapp.ok, true);
+  assert.equal(result.sms.provider, 'demo-free-sms');
+  assert.equal(result.whatsapp.provider, 'demo-free-whatsapp');
+  assert.equal(result.liveSms, false);
+  assert.equal(result.liveWhatsApp, false);
+});
+
+test('provider status reports demo channels until live API keys are set', () => {
+  const status = providerStatus();
+  assert.equal(status.liveSms, false);
+  assert.equal(status.liveWhatsApp, false);
+  assert.equal(status.smsProvider, 'demo-free-sms');
+  assert.equal(status.whatsappProvider, 'demo-free-whatsapp');
+});
