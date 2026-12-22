@@ -7,7 +7,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "build": "npm ci --prefix backend && npm ci --prefix customer-web && npm ci --prefix driver-web && npm ci --prefix admin-web && npm run build --prefix customer-web && npm run build --prefix driver-web && npm run build --prefix admin-web",
+    "build": "npm ci --prefix backend && npm ci --include=dev --prefix customer-web && npm ci --include=dev --prefix driver-web && npm ci --include=dev --prefix admin-web && npm run build --prefix customer-web && npm run build --prefix driver-web && npm run build --prefix admin-web",
     "start": "node backend/src/server.js",
     "test": "npm test --prefix backend"
   }
