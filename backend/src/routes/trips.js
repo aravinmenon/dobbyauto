@@ -11,7 +11,7 @@ const {
   notifyPhone,
   rideRequestText,
   rideBookedText,
-  rideAcceptedCustomerText,
+  tripOtpText,
   publicNotifyResult,
 } = require('../services/notifyService');
 const { snapshotForTrip, stopDemoTracking } = require('../services/liveTracking');
@@ -317,17 +317,11 @@ router.post('/:id/resend-otp', requireAuth, requireRole('customer'), async (req,
       });
     }
 
-    const driverRes = await db.query(
-      `SELECT u.name, u.phone, d.vehicle_number
-       FROM users u JOIN drivers d ON d.user_id = u.id WHERE u.id = $1`,
-      [resent.trip.driver_id]
-    );
     const customerAlert = publicNotifyResult(
-      await notifyPhone(
-        req.user.phone,
-        rideAcceptedCustomerText(resent.trip, driverRes.rows[0] || {}, resent.otp),
-        { otp: resent.otp }
-      )
+      await notifyPhone(req.user.phone, tripOtpText(resent.otp), {
+        otp: resent.otp,
+        otpExpiryMinutes: 1440,
+      })
     );
 
     return res.json({

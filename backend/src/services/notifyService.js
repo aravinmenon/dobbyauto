@@ -162,44 +162,53 @@ function ok(provider, extra = {}) {
   return { ok: true, provider, live: true, ...extra };
 }
 
-async function sendFast2Sms({ phone, text, otp }) {
+async function sendFast2Sms({ phone, text, otp, otpExpiryMinutes }) {
   const headers = {
     authorization: process.env.FAST2SMS_API_KEY,
     'Content-Type': 'application/json',
   };
 
   if (otp && process.env.FAST2SMS_OTP_ID) {
+    const expiry = Number(otpExpiryMinutes) > 0 ? Number(otpExpiryMinutes) : 5;
     const smsRes = await fetchWithTimeout('https://www.fast2sms.com/dev/otp/send', {
       method: 'POST',
       headers,
       body: JSON.stringify({
         mobile: phone,
         otp_id: process.env.FAST2SMS_OTP_ID,
-        otp,
-        otp_length: String(otp).length,
-        otp_expiry: 5,
+        otp: String(otp),
+        otp_length: Number(String(otp).length),
+        otp_expiry: expiry,
       }),
     });
     const { json, text: raw } = await readBody(smsRes);
     if (!smsRes.ok || json?.return !== true) {
-      return fail('fast2sms', apiMessage(json, raw, 'Fast2SMS Smart OTP failed'));
+      const error = apiMessage(json, raw, 'Fast2SMS Smart OTP failed');
+      console.error(`[NOTIFY] Fast2SMS OTP send failed for ${maskPhone(phone)}: ${error}`);
+      return fail('fast2sms', error);
     }
-    return ok('fast2sms-smart-otp', { requestId: json.request_id, channel: 'sms+whatsapp' });
+    return ok('fast2sms-smart-otp', {
+      requestId: json.request_id,
+      channel: 'sms+whatsapp',
+      providerMessage: json.message || 'OTP sent successfully',
+    });
   }
 
   let body;
   if (otp) {
-    body = { route: 'otp', variables_values: otp, numbers: phone };
+    body = { route: 'otp', variables_values: String(otp), numbers: phone };
   } else if (process.env.FAST2SMS_SENDER_ID && process.env.FAST2SMS_DLT_MESSAGE_ID) {
     body = {
       route: 'dlt',
       sender_id: process.env.FAST2SMS_SENDER_ID,
       message: process.env.FAST2SMS_DLT_MESSAGE_ID,
-      variables_values: text.slice(0, 40),
+      variables_values: text.slice(0, 120),
       numbers: phone,
     };
   } else {
-    body = { route: 'q', message: text, language: 'english', flash: 0, numbers: phone };
+    const error = 'Booking SMS needs FAST2SMS_SENDER_ID and FAST2SMS_DLT_MESSAGE_ID for an approved DLT template';
+    console.error(`[NOTIFY] Fast2SMS details send skipped for ${maskPhone(phone)}: ${error}`);
+    return fail('fast2sms', error);
   }
 
   const smsRes = await fetchWithTimeout('https://www.fast2sms.com/dev/bulkV2', {
@@ -209,9 +218,11 @@ async function sendFast2Sms({ phone, text, otp }) {
   });
   const { json, text: raw } = await readBody(smsRes);
   if (!smsRes.ok || json?.return !== true) {
-    return fail('fast2sms', apiMessage(json, raw, 'Fast2SMS delivery failed'));
+    const error = apiMessage(json, raw, 'Fast2SMS delivery failed');
+    console.error(`[NOTIFY] Fast2SMS send failed for ${maskPhone(phone)}: ${error}`);
+    return fail('fast2sms', error);
   }
-  return ok('fast2sms', { requestId: json.request_id });
+  return ok('fast2sms', { requestId: json.request_id, providerMessage: json.message });
 }
 
 async function sendTwoFactor({ phone, text, otp }) {
@@ -299,7 +310,7 @@ async function sendSmsGate(phone, text) {
   return ok('smsgate', { requestId: json?.id });
 }
 
-async function sendSms(phone, text, { otp } = {}) {
+async function sendSms(phone, text, { otp, otpExpiryMinutes } = {}) {
   const to = normalizePhone(phone);
   if (to.length !== 10) {
     return { ok: false, provider: 'none', error: 'Invalid phone', live: false };
@@ -313,7 +324,9 @@ async function sendSms(phone, text, { otp } = {}) {
   const attempts = [];
   if (process.env.MSG91_AUTH_KEY) attempts.push(() => sendMsg91(to, text, { otp }));
   if (process.env.SMSGATE_USERNAME && process.env.SMSGATE_PASSWORD) attempts.push(() => sendSmsGate(to, text));
-  if (process.env.FAST2SMS_API_KEY) attempts.push(() => sendFast2Sms({ phone: to, text, otp }));
+  if (process.env.FAST2SMS_API_KEY) {
+    attempts.push(() => sendFast2Sms({ phone: to, text, otp, otpExpiryMinutes }));
+  }
   if (process.env.TWOFACTOR_API_KEY) attempts.push(() => sendTwoFactor({ phone: to, text, otp }));
   if (process.env.SENDSMSNOW_API_TOKEN) {
     attempts.push(async () => {
@@ -544,11 +557,20 @@ function rideBookedText(trip) {
 }
 
 function rideAcceptedCustomerText(trip, driver, otp) {
+  const details = rideAcceptedCustomerDetailsText(trip, driver);
+  return otp ? `${details} OTP: ${otp}` : details;
+}
+
+function rideAcceptedCustomerDetailsText(trip, driver) {
   return (
-    `TN Ride booking ${trip.id}: ${driver.name} (${driver.vehicle_number}) accepted. ` +
-    `Driver phone ${driver.phone}. Pickup: ${trip.pickup_address}. Drop: ${trip.drop_address}. ` +
-    `Time: ${trip.created_at || new Date().toISOString()}. Fare Rs.${trip.estimated_fare}. OTP: ${otp}`
+    `TN Ride booking ${trip.id}: ${driver.name || 'Driver'} (${driver.vehicle_number || 'vehicle'}) accepted. ` +
+    `Driver phone ${driver.phone || ''}. Pickup: ${trip.pickup_address}. Drop: ${trip.drop_address}. ` +
+    `Time: ${trip.created_at || new Date().toISOString()}. Fare Rs.${trip.estimated_fare}.`
   );
+}
+
+function tripOtpText(otp) {
+  return `Your TN Ride trip OTP is ${otp}. Share it with the driver at pickup. Valid until the trip starts.`;
 }
 
 function rideAcceptedDriverText(trip, customer) {
@@ -587,6 +609,8 @@ function publicNotifyResult(result, { includeLinks = isDemoNotify() } = {}) {
     whatsappOk: Boolean(result.whatsapp?.ok),
     liveSms: Boolean(result.liveSms),
     liveWhatsApp: Boolean(result.liveWhatsApp),
+    smsRequestId: result.sms?.requestId,
+    smsMessage: result.sms?.providerMessage,
     smsError: result.sms?.ok || result.sms?.skipped ? undefined : result.sms?.error,
     whatsappError:
       result.whatsapp?.ok || /not linked|scan the QR|pairing code/i.test(result.whatsapp?.error || '')
@@ -619,6 +643,8 @@ module.exports = {
   rideRequestText,
   rideBookedText,
   rideAcceptedCustomerText,
+  rideAcceptedCustomerDetailsText,
+  tripOtpText,
   rideAcceptedDriverText,
   rideArrivedCustomerText,
   rideStartedText,

@@ -15,6 +15,7 @@ const {
   whatsappDeepLink,
   smsDeepLink,
   rideRequestText,
+  rideAcceptedCustomerDetailsText,
   notifyPhone,
   providerStatus,
 } = require('../src/services/notifyService');
@@ -24,6 +25,22 @@ test('normalizes Indian phone numbers and builds free deep links', () => {
   assert.equal(maskPhone('9111111111'), '******1111');
   assert.match(whatsappDeepLink('9111111111', 'New ride'), /^https:\/\/wa\.me\/919111111111\?text=/);
   assert.match(smsDeepLink('9111111111', 'New ride'), /^sms:\+919111111111\?body=/);
+});
+
+test('accepted booking details omit the trip OTP', () => {
+  const text = rideAcceptedCustomerDetailsText(
+    {
+      id: 'trip-1',
+      pickup_address: 'Bus Stand',
+      drop_address: 'Market',
+      estimated_fare: 40,
+      created_at: '2026-12-23T06:00:00.000Z',
+    },
+    { name: 'Senthil Kumar', phone: '9111111111', vehicle_number: 'TN-24-AB-1042' }
+  );
+  assert.match(text, /Senthil Kumar/);
+  assert.match(text, /Bus Stand/);
+  assert.equal(text.includes('OTP'), false);
 });
 
 test('ride request text includes pickup, drop, and fare without ride OTP', () => {

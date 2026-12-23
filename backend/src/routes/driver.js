@@ -10,7 +10,8 @@ const { getIO } = require('../services/socketService');
 const { t } = require('../services/i18n');
 const {
   notifyPhone,
-  rideAcceptedCustomerText,
+  rideAcceptedCustomerDetailsText,
+  tripOtpText,
   rideAcceptedDriverText,
   rideArrivedCustomerText,
   rideStartedText,
@@ -238,11 +239,19 @@ router.post('/trips/:id/accept', async (req, res, next) => {
       );
     }
 
-    const customerAlert = customer.phone
-      ? publicNotifyResult(
-          await notifyPhone(customer.phone, rideAcceptedCustomerText(trip, driver, issued.otp), { otp: issued.otp })
-        )
-      : null;
+    let customerAlert = null;
+    if (customer.phone) {
+      const detailsAlert = publicNotifyResult(
+        await notifyPhone(customer.phone, rideAcceptedCustomerDetailsText(trip, driver))
+      );
+      const otpAlert = publicNotifyResult(
+        await notifyPhone(customer.phone, tripOtpText(issued.otp), {
+          otp: issued.otp,
+          otpExpiryMinutes: 1440,
+        })
+      );
+      customerAlert = { details: detailsAlert, otp: otpAlert };
+    }
     const driverAlert = req.user.phone
       ? publicNotifyResult(await notifyPhone(req.user.phone, rideAcceptedDriverText(trip, customer)))
       : null;

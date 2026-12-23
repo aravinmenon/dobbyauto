@@ -80,3 +80,14 @@ CALLMEBOT_PHONE=9597072006
 ```
 
 5. Restart or redeploy. Live mode tries every configured SMS provider, then every configured WhatsApp provider. If one channel fails, the other still sends, the failure is logged, and the send is retried once.
+
+## Fast2SMS trip OTP
+
+Fast2SMS Smart OTP defaults to 15 minutes and can be set from 1 minute to 7 days with `otp_expiry`. A 15-minute login window is too short if the driver arrives later, and Fast2SMS verification is tied to the mobile number rather than the booking. TN Ride therefore generates and hashes the 6-digit trip OTP, keeps it valid for up to 24 hours, and uses Fast2SMS only to deliver that same code with `otp_expiry=1440`.
+
+Booking details are a separate message. They need an approved Fast2SMS DLT content template plus:
+
+- `FAST2SMS_SENDER_ID`
+- `FAST2SMS_DLT_MESSAGE_ID`
+
+WhatsApp booking details need the Meta utility template `tn_ride_booking`. The OTP itself uses the Fast2SMS Smart OTP template ID in `FAST2SMS_OTP_ID`.

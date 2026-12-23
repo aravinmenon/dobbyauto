@@ -28,7 +28,7 @@ router.post('/send-otp', async (req, res) => {
   otpStore.set(phone, { otp, expiresAt: Date.now() + 5 * 60 * 1000 });
 
   const text = `Your TN Ride OTP is ${otp}. Valid for 5 minutes.`;
-  const notify = await notifyPhone(phone, text, { otp });
+  const notify = await notifyPhone(phone, text, { otp, otpExpiryMinutes: 5 });
 
   const status = providerStatus();
   const liveDelivered = notify.liveSms || notify.liveWhatsApp;

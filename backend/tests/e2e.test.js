@@ -128,7 +128,8 @@ test('End-to-end ride lifecycle: book -> accept -> arrived -> OTP start -> compl
   });
   assert.equal(accept.status, 200);
   assert.equal(accept.data.trip.status, 'accepted');
-  assert.equal(accept.data.customerAlert.smsOk, true);
+  assert.equal(accept.data.customerAlert.details.smsOk, true);
+  assert.equal(accept.data.customerAlert.otp.smsOk, true);
   assert.equal(accept.data.driverAlert.whatsappOk, true);
   assert.equal(accept.data.trip.driver_name, 'Senthil Kumar');
   assert.equal(accept.data.trip.ride_otp, undefined);

@@ -40,6 +40,10 @@ services:
         sync: false
       - key: FAST2SMS_OTP_ID
         sync: false
+      - key: FAST2SMS_SENDER_ID
+        sync: false
+      - key: FAST2SMS_DLT_MESSAGE_ID
+        sync: false
       - key: TWOFACTOR_API_KEY
         sync: false
       - key: SMSGATE_USERNAME
