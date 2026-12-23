@@ -1,4 +1,3 @@
-const crypto = require('crypto');
 const express = require('express');
 const { z } = require('zod');
 const db = require('../config/db');
@@ -12,9 +11,15 @@ const {
   notifyPhone,
   rideRequestText,
   rideBookedText,
+  rideAcceptedCustomerText,
   publicNotifyResult,
 } = require('../services/notifyService');
 const { snapshotForTrip, stopDemoTracking } = require('../services/liveTracking');
+const {
+  sanitizeTrip,
+  resendTripOtp,
+  invalidateTripOtp,
+} = require('../services/tripOtpService');
 
 const router = express.Router();
 
@@ -91,16 +96,15 @@ router.post('/', requireAuth, requireRole('customer'), async (req, res, next) =>
 
     const route = await fareService.getRouteDistanceKm(d.pickupLat, d.pickupLng, d.dropLat, d.dropLng);
     const { estimatedFare } = fareService.calculateFare(config, route.distanceKm);
-    const rideOtp = String(crypto.randomInt(1000, 10000));
 
     const { rows } = await db.query(
       `INSERT INTO trips (
         customer_id, vehicle_type, trip_type,
         pickup_lat, pickup_lng, pickup_address,
         drop_lat, drop_lng, drop_address,
-        estimated_km, estimated_fare, ride_otp, payment_method
+        estimated_km, estimated_fare, payment_method
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
       RETURNING *`,
       [
         req.user.id,
@@ -114,7 +118,6 @@ router.post('/', requireAuth, requireRole('customer'), async (req, res, next) =>
         d.dropAddress,
         route.distanceKm,
         estimatedFare,
-        rideOtp,
         d.paymentMethod,
       ]
     );
@@ -176,7 +179,7 @@ router.post('/', requireAuth, requireRole('customer'), async (req, res, next) =>
     const customerNotify = await notifyPhone(req.user.phone, rideBookedText(trip));
 
     return res.status(201).json({
-      trip,
+      trip: sanitizeTrip(trip, { role: 'customer' }),
       nearbyDriversNotified: nearby.length,
       notifiedDrivers: nearby.map((drv) => ({
         driverId: drv.driverId,
@@ -211,7 +214,7 @@ router.get('/active', requireAuth, async (req, res, next) => {
        LIMIT 1`,
       [req.user.id]
     );
-    return res.json({ trip: rows[0] || null });
+    return res.json({ trip: sanitizeTrip(rows[0] || null, { role: req.user.role }) });
   } catch (err) {
     return next(err);
   }
@@ -250,7 +253,7 @@ router.get('/history', requireAuth, async (req, res, next) => {
        LIMIT 50`,
       [req.user.id]
     );
-    return res.json({ trips: rows });
+    return res.json({ trips: rows.map((trip) => sanitizeTrip(trip, { role: req.user.role })) });
   } catch (err) {
     return next(err);
   }
@@ -281,6 +284,7 @@ router.post('/:id/cancel', requireAuth, async (req, res, next) => {
     if (trip.driver_id) {
       await redisSvc.setDriverActiveTrip(trip.driver_id, null);
     }
+    await invalidateTripOtp(trip.id);
     stopDemoTracking(trip.id);
     getIO()?.to(`trip:${trip.id}`).emit('trip:status_changed', {
       tripId: trip.id,
@@ -288,7 +292,50 @@ router.post('/:id/cancel', requireAuth, async (req, res, next) => {
       cancelledBy: req.user.role,
     });
 
-    return res.json({ trip: updated.rows[0], message: t(req.user.language, 'trip_cancelled') });
+    return res.json({
+      trip: sanitizeTrip(updated.rows[0], { role: req.user.role }),
+      message: t(req.user.language, 'trip_cancelled'),
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// Resend a new 6-digit trip OTP to the customer
+router.post('/:id/resend-otp', requireAuth, requireRole('customer'), async (req, res, next) => {
+  try {
+    const { rows } = await db.query('SELECT * FROM trips WHERE id = $1 AND customer_id = $2', [
+      req.params.id,
+      req.user.id,
+    ]);
+    const trip = rows[0];
+    const resent = await resendTripOtp(trip);
+    if (!resent.ok) {
+      return res.status(resent.status).json({
+        error: resent.error,
+        retryAfterSec: resent.retryAfterSec,
+      });
+    }
+
+    const driverRes = await db.query(
+      `SELECT u.name, u.phone, d.vehicle_number
+       FROM users u JOIN drivers d ON d.user_id = u.id WHERE u.id = $1`,
+      [resent.trip.driver_id]
+    );
+    const customerAlert = publicNotifyResult(
+      await notifyPhone(
+        req.user.phone,
+        rideAcceptedCustomerText(resent.trip, driverRes.rows[0] || {}, resent.otp),
+        { otp: resent.otp }
+      )
+    );
+
+    return res.json({
+      ok: true,
+      trip: sanitizeTrip(resent.trip, { role: 'customer' }),
+      customerAlert,
+      message: 'New trip OTP sent by SMS and WhatsApp',
+    });
   } catch (err) {
     return next(err);
   }

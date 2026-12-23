@@ -271,13 +271,6 @@ class _CustomerRootPageState extends State<CustomerRootPage> {
               child: const Text('Get OTP →', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
             ),
           ] else ...[
-            if (_demoSmsBanner.isNotEmpty)
-              Container(
-                padding: const EdgeInsets.all(10),
-                margin: const EdgeInsets.only(bottom: 12),
-                decoration: BoxDecoration(color: _dark, borderRadius: BorderRadius.circular(10)),
-                child: Text('📩 $_demoSmsBanner', style: const TextStyle(color: _gold, fontWeight: FontWeight.bold)),
-              ),
             TextField(controller: _otpCtrl, textAlign: TextAlign.center, style: const TextStyle(fontSize: 24, letterSpacing: 12, fontWeight: FontWeight.bold), decoration: const InputDecoration(border: OutlineInputBorder(), labelText: '4-Digit OTP')),
             const SizedBox(height: 16),
             ElevatedButton(
@@ -321,7 +314,23 @@ class _CustomerRootPageState extends State<CustomerRootPage> {
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(color: const Color(0xFFFEF9C3), borderRadius: BorderRadius.circular(12)),
-                      child: Text('Ride OTP: ${_activeTrip!['ride_otp']}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+                      child: Text('Ride OTP: ${_activeTrip!['ride_otp'] ?? 'sent by SMS/WhatsApp'}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+                    ),
+                    TextButton(
+                      onPressed: () async {
+                        final id = _activeTrip!['id'];
+                        final res = await http.post(
+                          Uri.parse('${AppConfig.apiBase}/trips/$id/resend-otp'),
+                          headers: _headers,
+                        );
+                        final data = jsonDecode(res.body);
+                        if (res.statusCode == 200) {
+                          setState(() => _activeTrip = data['trip']);
+                        } else {
+                          setState(() => _error = data['error'] ?? 'Could not resend OTP');
+                        }
+                      },
+                      child: const Text('Resend OTP'),
                     ),
                     const SizedBox(height: 8),
                     if (_activeTrip!['driver_phone'] != null) ...[

@@ -176,8 +176,9 @@ export default function App() {
         method: 'POST',
         body: { phone },
       });
-      if (res.liveSms || res.liveWhatsApp) {
-        setDemoSmsBanner(`OTP sent to +91 ${phone}`);
+      const channels = [res.liveSms ? 'SMS' : null, res.liveWhatsApp ? 'WhatsApp' : null].filter(Boolean);
+      if (channels.length) {
+        setDemoSmsBanner(`OTP sent to +91 ${phone} by ${channels.join(' and ')}`);
       }
       setAuthStep('otp');
     } catch (err) {
@@ -255,6 +256,18 @@ export default function App() {
             ? `${s.driverAlerted} (${alerted})`
             : s.findingSub
       );
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function resendRideOtp() {
+    if (!activeTrip) return;
+    setError('');
+    try {
+      const res = await apiRequest(`/trips/${activeTrip.id}/resend-otp`, { method: 'POST', token });
+      setActiveTrip(res.trip);
+      setNotice(res.message || 'New trip OTP sent');
     } catch (err) {
       setError(err.message);
     }
@@ -684,8 +697,9 @@ export default function App() {
                     <div style={{ fontSize: 11, fontWeight: 700, color: '#854d0e' }}>OTP</div>
                     <div style={{ fontSize: 11, color: '#713f12' }}>{s.shareOtp}</div>
                   </div>
-                  <div style={{ fontSize: 26, fontWeight: 900, letterSpacing: 4 }}>{activeTrip.ride_otp}</div>
+                  <div style={{ fontSize: 26, fontWeight: 900, letterSpacing: 4 }}>{activeTrip.ride_otp || '******'}</div>
                 </div>
+                <button onClick={resendRideOtp} className="tn-btn-outline">Resend OTP</button>
 
                 <div style={{ display: 'flex', gap: 8 }}>
                   <a href={`tel:${activeTrip.driver_phone}`} className="tn-btn-gold" style={{ textDecoration: 'none', flex: 1 }}>

@@ -110,7 +110,8 @@ export default function App() {
     setError('');
     try {
       const res = await apiRequest('/auth/send-otp', { method: 'POST', body: { phone } });
-      setNote(res.liveWhatsApp || res.liveSms ? `OTP sent to +91 ${phone}` : `OTP requested for +91 ${phone}`);
+      const channels = [res.liveSms ? 'SMS' : null, res.liveWhatsApp ? 'WhatsApp' : null].filter(Boolean);
+      setNote(channels.length ? `OTP sent to +91 ${phone} by ${channels.join(' and ')}` : `OTP requested for +91 ${phone}`);
     } catch (err) {
       setError(err.message);
     }
@@ -268,7 +269,7 @@ export default function App() {
           )}
           {(activeTrip.status === 'accepted' || activeTrip.status === 'arrived') && (
             <>
-              <input className="input" value={rideOtp} onChange={(e) => setRideOtp(e.target.value)} placeholder="Customer 4-digit ride OTP" />
+              <input className="input" value={rideOtp} onChange={(e) => setRideOtp(e.target.value)} placeholder="Customer 6-digit ride OTP" maxLength={6} />
               <button className="btn gold" onClick={startRide}>Validate OTP and start</button>
             </>
           )}

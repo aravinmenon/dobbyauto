@@ -5,6 +5,7 @@ const { z } = require('zod');
 const db = require('../config/db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { uploadRoot } = require('../middleware/upload');
+const { sanitizeTrip } = require('../services/tripOtpService');
 
 const router = express.Router();
 router.use(requireAuth, requireRole('admin'));
@@ -164,7 +165,7 @@ router.get('/trips/live', async (_req, res, next) => {
        WHERE t.status IN ('requested', 'accepted', 'arrived', 'started')
        ORDER BY t.created_at DESC`
     );
-    return res.json({ trips: rows });
+    return res.json({ trips: rows.map((trip) => sanitizeTrip(trip, { role: 'admin' })) });
   } catch (err) {
     return next(err);
   }

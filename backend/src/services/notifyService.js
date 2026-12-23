@@ -2,14 +2,33 @@ const crypto = require('crypto');
 const env = require('../config/env');
 const { gatewayEnabled, isReady, sendGatewayWhatsApp, getStatus } = require('./whatsappGateway');
 
-function liveNotifyEnabled() {
-  return process.env.NODE_ENV !== 'test';
+function notifyMode() {
+  return String(process.env.NOTIFY_MODE || 'mock').toLowerCase();
 }
 
-function textbeltKey() {
-  if (process.env.TEXTBELT_API_KEY) return process.env.TEXTBELT_API_KEY;
-  if (process.env.FREE_SMS === 'true') return 'textbelt';
-  return '';
+function liveNotifyEnabled() {
+  return process.env.NODE_ENV !== 'test' && notifyMode() === 'live';
+}
+
+function isMockNotify() {
+  return !liveNotifyEnabled();
+}
+
+function redactOtp(text, otp) {
+  if (!otp || isMockNotify()) return text;
+  return String(text || '').split(String(otp)).join('******');
+}
+
+async function withRetry(label, fn) {
+  let result = await fn();
+  if (result?.ok) return result;
+  console.error(`[NOTIFY] ${label} failed: ${result?.error || 'unknown error'}. Retrying once.`);
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  result = await fn();
+  if (!result?.ok) {
+    console.error(`[NOTIFY] ${label} retry failed: ${result?.error || 'unknown error'}`);
+  }
+  return result;
 }
 
 function normalizePhone(raw) {
@@ -38,41 +57,81 @@ function isDemoNotify() {
   return env.demoMode || env.authMode === 'dev' || env.nodeEnv === 'test';
 }
 
+function configuredSmsProviders() {
+  const providers = [];
+  if (process.env.MSG91_AUTH_KEY) providers.push('msg91');
+  if (process.env.SMSGATE_USERNAME && process.env.SMSGATE_PASSWORD) providers.push('smsgate');
+  if (process.env.FAST2SMS_API_KEY) providers.push('fast2sms');
+  if (process.env.TWOFACTOR_API_KEY) providers.push('2factor');
+  if (process.env.SENDSMSNOW_API_TOKEN) providers.push('sendsmsnow');
+  return providers;
+}
+
+function configuredWhatsAppProviders() {
+  const providers = [];
+  if (process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID) providers.push('whatsapp-cloud');
+  if (process.env.FAST2SMS_API_KEY && process.env.FAST2SMS_WA_MESSAGE_ID && process.env.FAST2SMS_WA_PHONE_NUMBER_ID) {
+    providers.push('fast2sms-whatsapp');
+  }
+  if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN) providers.push('twilio-whatsapp');
+  if (process.env.CALLMEBOT_API_KEY && process.env.CALLMEBOT_PHONE) providers.push('callmebot');
+  if (gatewayEnabled()) providers.push('whatsapp-gateway');
+  return providers;
+}
+
 function liveSmsProvider() {
   if (!liveNotifyEnabled()) return null;
-  if (process.env.SMSGATE_USERNAME && process.env.SMSGATE_PASSWORD) return 'smsgate';
-  if (process.env.FAST2SMS_API_KEY) return 'fast2sms';
-  if (process.env.TWOFACTOR_API_KEY) return '2factor';
-  if (process.env.SENDSMSNOW_API_TOKEN) return 'sendsmsnow';
-  // Free Textbelt cannot deliver SMS to Indian numbers.
-  return null;
+  return configuredSmsProviders()[0] || null;
 }
 
 function liveWhatsAppProvider() {
   if (!liveNotifyEnabled()) return null;
-  if (process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID) return 'whatsapp-cloud';
-  if (process.env.FAST2SMS_API_KEY && process.env.FAST2SMS_WA_MESSAGE_ID && process.env.FAST2SMS_WA_PHONE_NUMBER_ID) {
-    return 'fast2sms-whatsapp';
-  }
-  if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN) return 'twilio-whatsapp';
-  if (process.env.CALLMEBOT_API_KEY && process.env.CALLMEBOT_PHONE) return 'callmebot';
-  if (gatewayEnabled()) return 'whatsapp-gateway';
-  return null;
+  return configuredWhatsAppProviders()[0] || null;
 }
 
 function providerStatus() {
-  const sms = liveSmsProvider();
-  const whatsapp = liveWhatsAppProvider();
+  const smsProviders = liveNotifyEnabled() ? configuredSmsProviders() : [];
+  const whatsappProviders = liveNotifyEnabled() ? configuredWhatsAppProviders() : [];
+  const sms = smsProviders[0] || null;
+  const whatsapp = whatsappProviders[0] || null;
   const gateway = getStatus();
+  const gatewayReady = whatsappProviders.includes('whatsapp-gateway') ? gateway.ready : false;
   return {
+    notifyMode: isMockNotify() ? 'mock' : 'live',
     liveSms: Boolean(sms),
     liveWhatsApp: Boolean(whatsapp) && (whatsapp !== 'whatsapp-gateway' || gateway.ready),
-    smsProvider: sms || 'demo-free-sms',
-    whatsappProvider: whatsapp || 'demo-free-whatsapp',
-    whatsappReady: whatsapp === 'whatsapp-gateway' ? gateway.ready : Boolean(whatsapp),
+    smsProvider: sms || 'mock-sms',
+    whatsappProvider: whatsapp || 'mock-whatsapp',
+    smsProviders,
+    whatsappProviders,
+    whatsappReady: whatsapp === 'whatsapp-gateway' ? gatewayReady : Boolean(whatsapp),
     qrPage: gateway.enabled ? gateway.qrPage : undefined,
     fast2smsSmartOtp: Boolean(process.env.FAST2SMS_API_KEY && process.env.FAST2SMS_OTP_ID),
   };
+}
+
+async function tryLiveProviders(channel, attempts) {
+  if (!attempts.length) {
+    return {
+      ok: false,
+      provider: 'none',
+      live: true,
+      error: `No live ${channel} provider configured. Add API keys in the environment.`,
+    };
+  }
+
+  let last = null;
+  for (const attempt of attempts) {
+    try {
+      last = await attempt();
+      if (last?.ok) return last;
+      console.error(`[NOTIFY] ${channel} ${last?.provider || 'provider'} failed: ${last?.error || 'unknown error'}`);
+    } catch (err) {
+      last = fail(channel, err.message);
+      console.error(`[NOTIFY] ${channel} provider error: ${err.message}`);
+    }
+  }
+  return last;
 }
 
 async function fetchWithTimeout(url, options = {}, timeoutMs = 10000) {
@@ -117,7 +176,7 @@ async function sendFast2Sms({ phone, text, otp }) {
         mobile: phone,
         otp_id: process.env.FAST2SMS_OTP_ID,
         otp,
-        otp_length: 4,
+        otp_length: String(otp).length,
         otp_expiry: 5,
       }),
     });
@@ -186,6 +245,39 @@ async function sendTwoFactor({ phone, text, otp }) {
   return ok('2factor', { requestId: json.Details });
 }
 
+async function sendMsg91(phone, text, { otp } = {}) {
+  const templateId = otp
+    ? process.env.MSG91_OTP_TEMPLATE_ID || process.env.MSG91_TEMPLATE_ID
+    : process.env.MSG91_TEMPLATE_ID;
+  if (!templateId) {
+    return fail('msg91', 'Set MSG91_TEMPLATE_ID or MSG91_OTP_TEMPLATE_ID for DLT templates');
+  }
+
+  const smsRes = await fetchWithTimeout('https://control.msg91.com/api/v5/flow/', {
+    method: 'POST',
+    headers: {
+      authkey: process.env.MSG91_AUTH_KEY,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      template_id: templateId,
+      short_url: '0',
+      recipients: [
+        {
+          mobiles: `91${phone}`,
+          OTP: otp || '',
+          VAR1: text.slice(0, 40),
+        },
+      ],
+    }),
+  });
+  const { json, text: raw } = await readBody(smsRes);
+  if (!smsRes.ok || String(json?.type || '').toLowerCase() === 'error') {
+    return fail('msg91', apiMessage(json, raw, 'MSG91 delivery failed'));
+  }
+  return ok('msg91', { requestId: json?.request_id || json?.message });
+}
+
 async function sendSmsGate(phone, text) {
   const base = (process.env.SMSGATE_BASE_URL || 'https://api.sms-gate.app/3rdparty/v1').replace(/\/$/, '');
   const auth = Buffer.from(`${process.env.SMSGATE_USERNAME}:${process.env.SMSGATE_PASSWORD}`).toString('base64');
@@ -207,40 +299,24 @@ async function sendSmsGate(phone, text) {
   return ok('smsgate', { requestId: json?.id });
 }
 
-async function sendTextbelt(phone, text) {
-  const smsRes = await fetchWithTimeout('https://textbelt.com/text', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      phone: e164(phone),
-      message: text,
-      key: textbeltKey(),
-    }),
-  });
-  const { json, text: raw } = await readBody(smsRes);
-  if (!smsRes.ok || json?.success === false) {
-    return fail('textbelt', json?.error || raw || 'Textbelt delivery failed');
-  }
-  return ok('textbelt', { quotaRemaining: json?.quotaRemaining });
-}
-
 async function sendSms(phone, text, { otp } = {}) {
   const to = normalizePhone(phone);
   if (to.length !== 10) {
     return { ok: false, provider: 'none', error: 'Invalid phone', live: false };
   }
 
-  try {
-    if (!liveNotifyEnabled()) {
-      console.log(`[FREE DEMO SMS] To: ${e164(to)} | Message: ${text}`);
-      return { ok: true, provider: 'demo-free-sms', demo: true, live: false };
-    }
+  if (!liveNotifyEnabled()) {
+    console.log(`[MOCK SMS] To: ${e164(to)} | Message: ${text}`);
+    return { ok: true, provider: 'mock-sms', demo: true, live: false };
+  }
 
-    if (process.env.SMSGATE_USERNAME && process.env.SMSGATE_PASSWORD) {
-      return sendSmsGate(to, text);
-    }
-
-    if (process.env.SENDSMSNOW_API_TOKEN) {
+  const attempts = [];
+  if (process.env.MSG91_AUTH_KEY) attempts.push(() => sendMsg91(to, text, { otp }));
+  if (process.env.SMSGATE_USERNAME && process.env.SMSGATE_PASSWORD) attempts.push(() => sendSmsGate(to, text));
+  if (process.env.FAST2SMS_API_KEY) attempts.push(() => sendFast2Sms({ phone: to, text, otp }));
+  if (process.env.TWOFACTOR_API_KEY) attempts.push(() => sendTwoFactor({ phone: to, text, otp }));
+  if (process.env.SENDSMSNOW_API_TOKEN) {
+    attempts.push(async () => {
       const smsRes = await fetchWithTimeout('https://www.sendsmsnow.com/api/v1/messages', {
         method: 'POST',
         headers: {
@@ -257,31 +333,10 @@ async function sendSms(phone, text, { otp } = {}) {
       });
       if (!smsRes.ok) return fail('sendsmsnow', 'SendSMSnow delivery failed');
       return ok('sendsmsnow');
-    }
-
-    if (process.env.FAST2SMS_API_KEY) {
-      return sendFast2Sms({ phone: to, text, otp });
-    }
-
-    if (process.env.TWOFACTOR_API_KEY) {
-      return sendTwoFactor({ phone: to, text, otp });
-    }
-
-    if (textbeltKey()) {
-      console.log(`[FREE SMS] Textbelt skipped for +91 ${to}; India free SMS is blocked.`);
-      return {
-        ok: false,
-        provider: 'textbelt',
-        live: false,
-        skipped: true,
-      };
-    }
-  } catch (err) {
-    return fail('sms', err.message);
+    });
   }
 
-  console.log(`[FREE DEMO SMS] To: ${e164(to)} | Message: ${text}`);
-  return { ok: true, provider: 'demo-free-sms', demo: true, live: false };
+  return tryLiveProviders('SMS', attempts);
 }
 
 async function sendWhatsAppCloud(phone, text, { otp } = {}) {
@@ -422,45 +477,48 @@ async function sendWhatsApp(phone, text, { otp } = {}) {
     return { ok: false, provider: 'none', error: 'Invalid phone', live: false };
   }
 
-  try {
-    if (!liveNotifyEnabled()) {
-      console.log(`[FREE DEMO WHATSAPP] To: ${e164(to)} | Message: ${text}`);
-      return { ok: true, provider: 'demo-free-whatsapp', demo: true, live: false };
-    }
+  if (!liveNotifyEnabled()) {
+    console.log(`[MOCK WHATSAPP] To: ${e164(to)} | Message: ${text}`);
+    return { ok: true, provider: 'mock-whatsapp', demo: true, live: false };
+  }
 
-    if (process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID) {
-      return sendWhatsAppCloud(to, text, { otp });
-    }
-    if (process.env.FAST2SMS_API_KEY && process.env.FAST2SMS_WA_MESSAGE_ID && process.env.FAST2SMS_WA_PHONE_NUMBER_ID) {
-      return sendFast2SmsWhatsApp(to, text, { otp });
-    }
-    if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN) {
-      return sendTwilioWhatsApp(to, text);
-    }
-    if (process.env.CALLMEBOT_API_KEY) {
-      return sendCallMeBot(to, text);
-    }
-    if (gatewayEnabled()) {
+  const attempts = [];
+  if (process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID) {
+    attempts.push(() => sendWhatsAppCloud(to, text, { otp }));
+  }
+  if (process.env.FAST2SMS_API_KEY && process.env.FAST2SMS_WA_MESSAGE_ID && process.env.FAST2SMS_WA_PHONE_NUMBER_ID) {
+    attempts.push(() => sendFast2SmsWhatsApp(to, text, { otp }));
+  }
+  if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN) {
+    attempts.push(() => sendTwilioWhatsApp(to, text));
+  }
+  if (process.env.CALLMEBOT_API_KEY) {
+    attempts.push(() => sendCallMeBot(to, text));
+  }
+  if (gatewayEnabled()) {
+    attempts.push(async () => {
       if (!isReady()) {
         return {
           ok: false,
           provider: 'whatsapp-gateway',
           live: true,
-          error: 'WhatsApp is not linked yet. Open /notify/whatsapp and scan the QR or enter the pairing code.',
+          error: 'WhatsApp gateway is disabled until it is linked.',
         };
       }
       return sendGatewayWhatsApp(to, text);
-    }
-  } catch (err) {
-    return fail('whatsapp', err.message);
+    });
   }
 
-  console.log(`[FREE DEMO WHATSAPP] To: ${e164(to)} | Message: ${text}`);
-  return { ok: true, provider: 'demo-free-whatsapp', demo: true, live: false };
+  return tryLiveProviders('WhatsApp', attempts);
 }
 
 async function notifyPhone(phone, text, opts = {}) {
-  const [sms, whatsapp] = await Promise.all([sendSms(phone, text, opts), sendWhatsApp(phone, text, opts)]);
+  const sendSmsOnce = () => sendSms(phone, text, opts);
+  const sendWhatsAppOnce = () => sendWhatsApp(phone, text, opts);
+  const [sms, whatsapp] = await Promise.all([
+    liveNotifyEnabled() ? withRetry(`SMS ${maskPhone(phone)}`, sendSmsOnce) : sendSmsOnce(),
+    liveNotifyEnabled() ? withRetry(`WhatsApp ${maskPhone(phone)}`, sendWhatsAppOnce) : sendWhatsAppOnce(),
+  ]);
   return {
     phoneMasked: maskPhone(phone),
     text,
@@ -482,25 +540,29 @@ function rideRequestText(trip) {
 }
 
 function rideBookedText(trip) {
-  return `TN Ride: Ride booked. Share OTP ${trip.ride_otp} with your driver after they arrive.`;
+  return `TN Ride: Booking ${trip.id} created. Pickup: ${trip.pickup_address}. Drop: ${trip.drop_address}. Fare Rs.${trip.estimated_fare}.`;
 }
 
-function rideAcceptedCustomerText(trip, driver) {
+function rideAcceptedCustomerText(trip, driver, otp) {
   return (
-    `TN Ride: ${driver.name} (${driver.vehicle_number}) accepted your ride. ` +
-    `Call ${driver.phone}. Ride OTP: ${trip.ride_otp}`
+    `TN Ride booking ${trip.id}: ${driver.name} (${driver.vehicle_number}) accepted. ` +
+    `Driver phone ${driver.phone}. Pickup: ${trip.pickup_address}. Drop: ${trip.drop_address}. ` +
+    `Time: ${trip.created_at || new Date().toISOString()}. Fare Rs.${trip.estimated_fare}. OTP: ${otp}`
   );
 }
 
 function rideAcceptedDriverText(trip, customer) {
   return (
-    `TN Ride: You accepted a ride. Pickup: ${trip.pickup_address}. ` +
-    `Customer: ${customer.name || 'Rider'} ${customer.phone}.`
+    `TN Ride booking ${trip.id}: You accepted a ride. Pickup: ${trip.pickup_address}. ` +
+    `Drop: ${trip.drop_address}. Fare Rs.${trip.estimated_fare}. ` +
+    `Customer: ${customer.name || 'Rider'} ${customer.phone}. Ask the customer for the trip OTP at pickup.`
   );
 }
 
-function rideArrivedCustomerText(trip) {
-  return `TN Ride: Your driver has arrived. Share OTP ${trip.ride_otp} to start the ride.`;
+function rideArrivedCustomerText(trip, otp) {
+  return otp
+    ? `TN Ride: Your driver has arrived for booking ${trip.id}. Share OTP ${otp} to start the ride.`
+    : `TN Ride: Your driver has arrived for booking ${trip.id}. Share the trip OTP to start the ride.`;
 }
 
 function rideStartedText(trip) {
@@ -516,7 +578,7 @@ function rideCompletedText(trip) {
 
 function publicNotifyResult(result, { includeLinks = isDemoNotify() } = {}) {
   if (!result) return null;
-  const includePreview = isDemoNotify();
+  const includePreview = process.env.NODE_ENV === 'test' && isDemoNotify();
   return {
     phoneMasked: result.phoneMasked,
     smsProvider: result.sms?.provider,
@@ -526,7 +588,10 @@ function publicNotifyResult(result, { includeLinks = isDemoNotify() } = {}) {
     liveSms: Boolean(result.liveSms),
     liveWhatsApp: Boolean(result.liveWhatsApp),
     smsError: result.sms?.ok || result.sms?.skipped ? undefined : result.sms?.error,
-    whatsappError: result.whatsapp?.ok ? undefined : result.whatsapp?.error,
+    whatsappError:
+      result.whatsapp?.ok || /not linked|scan the QR|pairing code/i.test(result.whatsapp?.error || '')
+        ? undefined
+        : result.whatsapp?.error,
     ...(includePreview
       ? {
           demoSmsText: result.text,
@@ -561,4 +626,6 @@ module.exports = {
   publicNotifyResult,
   providerStatus,
   isDemoNotify,
+  isMockNotify,
+  notifyMode,
 };

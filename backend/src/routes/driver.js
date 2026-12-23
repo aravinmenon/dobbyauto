@@ -18,6 +18,7 @@ const {
   publicNotifyResult,
 } = require('../services/notifyService');
 const { startDemoTracking, stopDemoTracking, updateDriverLiveLocation, snapshotForTrip } = require('../services/liveTracking');
+const { sanitizeTrip, issueTripOtp, verifyTripOtp } = require('../services/tripOtpService');
 
 const router = express.Router();
 router.use(requireAuth, requireRole('driver'));
@@ -145,7 +146,9 @@ router.get('/trips/open', async (req, res, next) => {
        ORDER BY t.created_at DESC
        LIMIT 20`
     );
-    const trips = rows.filter((trip) => trip.vehicle_type === drv.vehicle_type);
+    const trips = rows
+      .filter((trip) => trip.vehicle_type === drv.vehicle_type)
+      .map((trip) => sanitizeTrip(trip, { role: 'driver' }));
     return res.json({ trips });
   } catch (err) {
     return next(err);
@@ -199,10 +202,13 @@ router.post('/trips/:id/accept', async (req, res, next) => {
       [req.user.id, tripId]
     );
 
-    const trip = updated.rows[0];
-    if (!trip) {
+    const accepted = updated.rows[0];
+    if (!accepted) {
       return res.status(409).json({ error: 'Ride is no longer available' });
     }
+
+    const issued = await issueTripOtp(accepted.id);
+    const trip = issued.trip || accepted;
 
     await redisSvc.setDriverActiveTrip(req.user.id, trip.id);
 
@@ -221,7 +227,6 @@ router.post('/trips/:id/accept', async (req, res, next) => {
       tripId: trip.id,
       status: 'accepted',
       driver,
-      rideOtp: trip.ride_otp,
     });
 
     if (customer.fcm_token) {
@@ -234,7 +239,9 @@ router.post('/trips/:id/accept', async (req, res, next) => {
     }
 
     const customerAlert = customer.phone
-      ? publicNotifyResult(await notifyPhone(customer.phone, rideAcceptedCustomerText(trip, driver)))
+      ? publicNotifyResult(
+          await notifyPhone(customer.phone, rideAcceptedCustomerText(trip, driver, issued.otp), { otp: issued.otp })
+        )
       : null;
     const driverAlert = req.user.phone
       ? publicNotifyResult(await notifyPhone(req.user.phone, rideAcceptedDriverText(trip, customer)))
@@ -250,7 +257,15 @@ router.post('/trips/:id/accept', async (req, res, next) => {
       });
     }
 
-    return res.json({ trip: { ...trip, driver_name: driver.name, driver_phone: driver.phone, vehicle_number: driver.vehicle_number }, customerAlert, driverAlert, tracking });
+    return res.json({
+      trip: sanitizeTrip(
+        { ...trip, driver_name: driver.name, driver_phone: driver.phone, vehicle_number: driver.vehicle_number },
+        { role: 'driver' }
+      ),
+      customerAlert,
+      driverAlert,
+      tracking,
+    });
   } catch (err) {
     return next(err);
   }
@@ -276,7 +291,6 @@ router.post('/trips/:id/arrived', async (req, res, next) => {
     getIO()?.to(`trip:${trip.id}`).to(`user:${trip.customer_id}`).emit('trip:status_changed', {
       tripId: trip.id,
       status: 'arrived',
-      rideOtp: trip.ride_otp,
     });
 
     const custInfo = await db.query('SELECT phone FROM users WHERE id = $1', [trip.customer_id]);
@@ -284,28 +298,30 @@ router.post('/trips/:id/arrived', async (req, res, next) => {
       ? publicNotifyResult(await notifyPhone(custInfo.rows[0].phone, rideArrivedCustomerText(trip)))
       : null;
 
-    return res.json({ trip, customerAlert });
+    return res.json({ trip: sanitizeTrip(trip, { role: 'driver' }), customerAlert });
   } catch (err) {
     return next(err);
   }
 });
 
-// Start ride after verifying 4-digit customer OTP
-router.post('/trips/:id/start', async (req, res, next) => {
+async function startTripWithOtp(req, res, next) {
   try {
     const otp = String(req.body?.otp || '').trim();
-    if (otp.length !== 4) return res.status(400).json({ error: '4-digit Ride OTP is required' });
-
     const existing = await db.query(
       'SELECT * FROM trips WHERE id = $1 AND driver_id = $2',
       [req.params.id, req.user.id]
     );
     const trip = existing.rows[0];
-    if (!trip || !['accepted', 'arrived'].includes(trip.status)) {
-      return res.status(400).json({ error: 'Trip cannot be started' });
+    if (!trip) {
+      return res.status(403).json({ error: 'Only the assigned driver can verify this OTP' });
     }
-    if (trip.ride_otp !== otp) {
-      return res.status(401).json({ error: 'Incorrect Ride OTP' });
+
+    const verified = await verifyTripOtp(trip, otp);
+    if (!verified.ok) {
+      return res.status(verified.status).json({
+        error: verified.error,
+        attemptsRemaining: verified.attemptsRemaining,
+      });
     }
 
     const { rows } = await db.query(
@@ -323,11 +339,15 @@ router.post('/trips/:id/start', async (req, res, next) => {
     if (custInfo.rows[0]?.phone) await notifyPhone(custInfo.rows[0].phone, rideStartedText(rows[0]));
     if (req.user.phone) await notifyPhone(req.user.phone, rideStartedText(rows[0]));
 
-    return res.json({ trip: rows[0] });
+    return res.json({ trip: sanitizeTrip(rows[0], { role: 'driver' }) });
   } catch (err) {
     return next(err);
   }
-});
+}
+
+// Verify 6-digit customer OTP and start the ride
+router.post('/trips/:id/verify-otp', startTripWithOtp);
+router.post('/trips/:id/start', startTripWithOtp);
 
 // Complete ride & record cash/UPI payment + commission
 router.post('/trips/:id/complete', async (req, res, next) => {
@@ -400,7 +420,7 @@ router.post('/trips/:id/complete', async (req, res, next) => {
     if (custInfo.rows[0]?.phone) await notifyPhone(custInfo.rows[0].phone, rideCompletedText(result));
     if (req.user.phone) await notifyPhone(req.user.phone, rideCompletedText(result));
 
-    return res.json({ trip: result });
+    return res.json({ trip: sanitizeTrip(result, { role: 'driver' }) });
   } catch (err) {
     return next(err);
   }

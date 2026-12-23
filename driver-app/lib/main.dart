@@ -382,7 +382,7 @@ class _DriverRootPageState extends State<DriverRootPage> {
                     ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: _gold, foregroundColor: _dark), onPressed: _markArrived, child: const Text('Mark Arrived')),
                   if (_activeTrip!['status'] == 'accepted' || _activeTrip!['status'] == 'arrived') ...[
                     const SizedBox(height: 8),
-                    TextField(controller: _rideOtpCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(border: OutlineInputBorder(), labelText: '4-Digit Ride OTP')),
+                    TextField(controller: _rideOtpCtrl, keyboardType: TextInputType.number, maxLength: 6, decoration: const InputDecoration(border: OutlineInputBorder(), labelText: '6-Digit Ride OTP')),
                     const SizedBox(height: 8),
                     ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: _gold, foregroundColor: _dark), onPressed: _startWithOtp, child: const Text('Verify OTP & Start Ride')),
                   ],

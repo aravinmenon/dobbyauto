@@ -16,9 +16,17 @@ cd admin-web && npm install && npm run dev
 - Admin: http://localhost:5173 (`9000000001` / `admin1234`)
 - API: http://localhost:4000
 
-Demo login OTP: `1234`
+Login OTP is still 4 digits. After a driver accepts a booking, the backend issues a 6-digit trip OTP, stores only the hash, and sends the customer booking details plus OTP by SMS and WhatsApp. The driver message never includes the OTP.
 
-Free OTP delivery uses the built-in WhatsApp gateway. Open `/notify/whatsapp`, link WhatsApp on `9597072006`, then request OTP from the customer app. Free Textbelt SMS is blocked for Indian numbers.
+Default messaging is `NOTIFY_MODE=mock`, which prints SMS and WhatsApp to the backend console at no cost. Real India SMS and WhatsApp authentication messages are paid and need DLT / approved templates. See [docs/otp-templates.md](docs/otp-templates.md).
+
+Trip OTP APIs:
+
+- `POST /api/v1/trips` create booking
+- `POST /api/v1/driver/trips/:id/accept` accept and issue OTP
+- `POST /api/v1/driver/trips/:id/verify-otp` assigned driver verifies OTP and starts the trip
+- `POST /api/v1/trips/:id/resend-otp` customer resend after 60 seconds, max 3 times
+- `POST /api/v1/trips/:id/cancel` cancel and invalidate OTP
 
 ## Render deploy
 
@@ -33,6 +41,5 @@ After deploy:
 - Customer: `https://<service>.onrender.com/`
 - Driver: `https://<service>.onrender.com/driver/`
 - Admin: `https://<service>.onrender.com/admin/`
-- WhatsApp QR: `https://<service>.onrender.com/notify/whatsapp`
 
-The Render service runs in demo mode with in-memory data. After each restart, open the WhatsApp QR page and link `9597072006` by scanning the QR or entering the pairing code. Live OTP then arrives on that WhatsApp number.
+Render is set to `NOTIFY_MODE=live`. Real OTP delivery to a phone needs at least one SMS or WhatsApp API key in the Render Environment page. See [docs/otp-templates.md](docs/otp-templates.md).

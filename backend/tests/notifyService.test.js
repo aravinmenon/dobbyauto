@@ -44,8 +44,8 @@ test('demo notify sends OTP over free SMS and WhatsApp fallbacks', async () => {
   const result = await notifyPhone('9597072006', 'Your TN Ride OTP is 1234. Valid for 5 minutes.', { otp: '1234' });
   assert.equal(result.sms.ok, true);
   assert.equal(result.whatsapp.ok, true);
-  assert.equal(result.sms.provider, 'demo-free-sms');
-  assert.equal(result.whatsapp.provider, 'demo-free-whatsapp');
+  assert.equal(result.sms.provider, 'mock-sms');
+  assert.equal(result.whatsapp.provider, 'mock-whatsapp');
   assert.equal(result.liveSms, false);
   assert.equal(result.liveWhatsApp, false);
 });
@@ -54,6 +54,7 @@ test('provider status reports demo channels until live API keys are set', () => 
   const status = providerStatus();
   assert.equal(status.liveSms, false);
   assert.equal(status.liveWhatsApp, false);
-  assert.equal(status.smsProvider, 'demo-free-sms');
-  assert.equal(status.whatsappProvider, 'demo-free-whatsapp');
+  assert.equal(status.notifyMode, 'mock');
+  assert.equal(status.smsProvider, 'mock-sms');
+  assert.equal(status.whatsappProvider, 'mock-whatsapp');
 });

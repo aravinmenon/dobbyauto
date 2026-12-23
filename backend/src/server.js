@@ -9,7 +9,9 @@ initSocket(server);
 
 server.listen(env.port, () => {
   console.log(`dobbyauto backend running on http://localhost:${env.port} (${env.nodeEnv})`);
-  startWhatsAppGateway().catch((err) => {
-    console.error('Free WhatsApp gateway failed to start:', err.message);
-  });
+  if (process.env.FREE_WHATSAPP_GATEWAY === 'true') {
+    startWhatsAppGateway().catch((err) => {
+      console.error('Free WhatsApp gateway failed to start:', err.message);
+    });
+  }
 });

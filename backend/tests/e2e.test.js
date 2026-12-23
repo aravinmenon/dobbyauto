@@ -113,7 +113,7 @@ test('End-to-end ride lifecycle: book -> accept -> arrived -> OTP start -> compl
   assert.equal(book.status, 201);
   const trip = book.data.trip;
   assert.equal(trip.status, 'requested');
-  assert.equal(trip.ride_otp.length, 4);
+  assert.equal(trip.ride_otp, undefined);
   assert.ok(book.data.nearbyDriversNotified >= 1);
   assert.ok(Array.isArray(book.data.driverAlerts));
   assert.ok(book.data.driverAlerts.length >= 1);
@@ -131,6 +131,11 @@ test('End-to-end ride lifecycle: book -> accept -> arrived -> OTP start -> compl
   assert.equal(accept.data.customerAlert.smsOk, true);
   assert.equal(accept.data.driverAlert.whatsappOk, true);
   assert.equal(accept.data.trip.driver_name, 'Senthil Kumar');
+  assert.equal(accept.data.trip.ride_otp, undefined);
+
+  const customerActive = await api('/api/v1/trips/active', { token: custToken });
+  assert.equal(customerActive.status, 200);
+  assert.equal(String(customerActive.data.trip.ride_otp).length, 6);
 
   const track = await api(`/api/v1/trips/${trip.id}/track`, { token: custToken });
   assert.equal(track.status, 200);
@@ -152,14 +157,14 @@ test('End-to-end ride lifecycle: book -> accept -> arrived -> OTP start -> compl
   const badOtp = await api(`/api/v1/driver/trips/${trip.id}/start`, {
     method: 'POST',
     token: drvToken,
-    body: { otp: '0000' },
+    body: { otp: '000000' },
   });
   assert.equal(badOtp.status, 401);
 
   const start = await api(`/api/v1/driver/trips/${trip.id}/start`, {
     method: 'POST',
     token: drvToken,
-    body: { otp: trip.ride_otp },
+    body: { otp: customerActive.data.trip.ride_otp },
   });
   assert.equal(start.status, 200);
   assert.equal(start.data.trip.status, 'started');

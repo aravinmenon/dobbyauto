@@ -56,7 +56,7 @@ function scheduleReconnect(delayMs, resetSession) {
 }
 
 function gatewayEnabled() {
-  return process.env.NODE_ENV !== 'test' && process.env.FREE_WHATSAPP_GATEWAY !== 'false';
+  return process.env.NODE_ENV !== 'test' && process.env.FREE_WHATSAPP_GATEWAY === 'true';
 }
 
 function isReady() {
@@ -123,7 +123,7 @@ async function connectGateway() {
         connectionState = 'qr';
         await refreshQrImage(qr);
         const pairPhone = pairPhoneNumber();
-        if (pairPhone && sock && !sock.authState?.creds?.registered && !pairingRequested) {
+        if (pairPhone && sock && !sock.authState?.creds?.registered && !pairingRequested && process.env.WHATSAPP_USE_PAIRING !== 'false') {
           pairingRequested = true;
           try {
             pairingCode = await sock.requestPairingCode(pairPhone);

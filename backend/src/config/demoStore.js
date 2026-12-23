@@ -460,8 +460,15 @@ async function demoQuery(text, params = []) {
       estimated_fare: Number(params[10]).toFixed(2),
       final_fare: null,
       commission_amount: '0.00',
-      ride_otp: params[11],
-      payment_method: params[12],
+      ride_otp: null,
+      ride_otp_hash: null,
+      ride_otp_expires_at: null,
+      ride_otp_attempts: 0,
+      ride_otp_locked: false,
+      ride_otp_used: false,
+      ride_otp_resend_count: 0,
+      ride_otp_last_sent_at: null,
+      payment_method: params[11],
       payment_status: 'pending',
       status: 'requested',
       cancelled_by: null,
@@ -559,6 +566,35 @@ async function demoQuery(text, params = []) {
     t.status = 'cancelled';
     t.cancelled_by = params[0];
     t.cancel_reason = params[1];
+    t.ride_otp_used = true;
+    t.ride_otp = null;
+    return { rows: [t] };
+  }
+  if (sql.startsWith('UPDATE trips SET') && sql.includes('ride_otp_hash = $2')) {
+    const t = state.trips.find((x) => x.id === params[4]);
+    if (!t) return { rows: [] };
+    t.ride_otp = params[0];
+    t.ride_otp_hash = params[1];
+    t.ride_otp_expires_at = params[2];
+    t.ride_otp_attempts = 0;
+    t.ride_otp_locked = false;
+    t.ride_otp_used = false;
+    t.ride_otp_resend_count = params[3];
+    t.ride_otp_last_sent_at = nowIso();
+    return { rows: [t] };
+  }
+  if (sql.startsWith('UPDATE trips SET ride_otp_attempts = $1, ride_otp_locked = $2 WHERE id = $3')) {
+    const t = state.trips.find((x) => x.id === params[2]);
+    if (!t) return { rows: [] };
+    t.ride_otp_attempts = params[0];
+    t.ride_otp_locked = Boolean(params[1]);
+    return { rows: [t] };
+  }
+  if (sql.startsWith('UPDATE trips SET ride_otp_used = TRUE, ride_otp = NULL WHERE id = $1')) {
+    const t = state.trips.find((x) => x.id === params[0]);
+    if (!t) return { rows: [] };
+    t.ride_otp_used = true;
+    t.ride_otp = null;
     return { rows: [t] };
   }
   if (sql.startsWith("UPDATE trips SET driver_id = $1, status = 'accepted'")) {

@@ -50,7 +50,7 @@ router.get('/whatsapp/page', async (_req, res, next) => {
     <p class="${status.ready ? 'ok' : 'wait'}">${status.ready ? `Connected as ${status.connectedNumber || 'WhatsApp'}` : `Status: ${status.state}`}</p>
     ${qrDataUrl ? `<img alt="WhatsApp QR" src="${qrDataUrl}" />` : '<p>Waiting for QR or already connected.</p>'}
     ${status.pairingCode ? `<p>Pairing code: <b style="font-size:28px;letter-spacing:2px">${status.pairingCode}</b></p>` : ''}
-    ${status.error ? `<p class="wait">${status.error}</p>` : ''}
+    ${status.error && status.error !== 'rate-overlimit' ? `<p class="wait">${status.error}</p>` : ''}
     <p>After linking, free OTP and ride alerts are sent to this WhatsApp number.</p>
     <p><a href="/">Back to TN Ride</a></p>
   </div>

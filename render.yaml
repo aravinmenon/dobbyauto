@@ -22,13 +22,43 @@ services:
         value: "*"
       - key: JWT_SECRET
         generateValue: true
+      - key: NOTIFY_MODE
+        value: live
       - key: FREE_SMS
-        value: "true"
-      - key: TEXTBELT_API_KEY
-        value: textbelt
+        value: "false"
       - key: FREE_WHATSAPP_GATEWAY
-        value: "true"
-      - key: WHATSAPP_PAIR_PHONE
-        value: "9597072006"
+        value: "false"
       - key: UPLOAD_DIR
         value: ./backend/uploads
+      - key: MSG91_AUTH_KEY
+        sync: false
+      - key: MSG91_TEMPLATE_ID
+        sync: false
+      - key: MSG91_OTP_TEMPLATE_ID
+        sync: false
+      - key: FAST2SMS_API_KEY
+        sync: false
+      - key: FAST2SMS_OTP_ID
+        sync: false
+      - key: TWOFACTOR_API_KEY
+        sync: false
+      - key: SMSGATE_USERNAME
+        sync: false
+      - key: SMSGATE_PASSWORD
+        sync: false
+      - key: WHATSAPP_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_TEMPLATE_NAME
+        sync: false
+      - key: WHATSAPP_OTP_TEMPLATE_NAME
+        sync: false
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: CALLMEBOT_API_KEY
+        sync: false
+      - key: CALLMEBOT_PHONE
+        sync: false

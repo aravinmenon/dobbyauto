@@ -444,7 +444,7 @@ export default function App() {
                         <td>{t.customer_name}<br /><span style={{ color: '#64748b', fontSize: 12 }}>{t.customer_phone}</span></td>
                         <td>{t.pickup_address} → {t.drop_address}</td>
                         <td>{t.driver_name || 'Searching...'}<br /><span style={{ color: '#64748b', fontSize: 12 }}>{t.vehicle_number || ''}</span></td>
-                        <td>₹{t.estimated_fare}<br /><span style={{ color: '#64748b', fontSize: 12 }}>OTP: {t.ride_otp}</span></td>
+                        <td>₹{t.estimated_fare}<br /><span style={{ color: '#64748b', fontSize: 12 }}>OTP hashed</span></td>
                         <td><span className={`badge badge-${t.status}`}>{t.status}</span></td>
                       </tr>
                     ))}

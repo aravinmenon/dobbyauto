@@ -7,7 +7,6 @@ const db = require('../config/db');
 const env = require('../config/env');
 const { requireAuth } = require('../middleware/auth');
 const { notifyPhone, publicNotifyResult, providerStatus } = require('../services/notifyService');
-const { waitForLinkState } = require('../services/whatsappGateway');
 
 const router = express.Router();
 
@@ -29,20 +28,19 @@ router.post('/send-otp', async (req, res) => {
   otpStore.set(phone, { otp, expiresAt: Date.now() + 5 * 60 * 1000 });
 
   const text = `Your TN Ride OTP is ${otp}. Valid for 5 minutes.`;
-  await waitForLinkState().catch(() => {});
   const notify = await notifyPhone(phone, text, { otp });
 
   const status = providerStatus();
   const liveDelivered = notify.liveSms || notify.liveWhatsApp;
   const delivered = notify.sms.ok || notify.whatsapp.ok;
-  if (!delivered && env.authMode !== 'dev' && !env.demoMode) {
-    return res.status(502).json({ error: notify.sms.error || notify.whatsapp.error || 'OTP delivery failed' });
-  }
-  if ((status.liveSms || status.liveWhatsApp) && !liveDelivered && env.authMode !== 'dev' && !env.demoMode) {
+  if (status.notifyMode === 'live' && !liveDelivered) {
     return res.status(502).json({
-      error: notify.sms.error || notify.whatsapp.error || 'Live OTP delivery failed',
+      error: notify.sms.error || notify.whatsapp.error || 'Live OTP delivery failed. Add SMS or WhatsApp API keys.',
       notify: publicNotifyResult(notify),
     });
+  }
+  if (!delivered && env.authMode !== 'dev' && !env.demoMode) {
+    return res.status(502).json({ error: notify.sms.error || notify.whatsapp.error || 'OTP delivery failed' });
   }
 
   const liveBits = [
@@ -58,11 +56,11 @@ router.post('/send-otp', async (req, res) => {
     liveWhatsApp: notify.liveWhatsApp,
     phone,
     message: liveBits.length
-      ? `4-digit OTP sent to +91 ${phone}`
+      ? `4-digit OTP sent to +91 ${phone} by ${liveBits.join(' and ')}`
       : `OTP requested for +91 ${phone}`,
     notify: publicNotifyResult(notify),
     whatsappReady: status.whatsappReady,
-    ...(env.demoMode || env.authMode === 'dev'
+    ...(process.env.NODE_ENV === 'test'
       ? {
           demoOtp: otp,
           demoSmsText: notify.liveSms
@@ -124,8 +122,9 @@ router.post('/login', async (req, res, next) => {
     } else if (env.authMode === 'dev') {
       const norm = normalizePhone(phone);
       const saved = otpStore.get(norm);
-      const isRealOtpMatch = saved && saved.expiresAt > Date.now() && saved.otp === otp;
-      const isDevFallback = otp === '1234' || otp === '123456';
+      const hasLiveOtp = Boolean(saved && saved.expiresAt > Date.now());
+      const isRealOtpMatch = hasLiveOtp && saved.otp === otp;
+      const isDevFallback = !hasLiveOtp && (otp === '1234' || otp === '123456');
       if (!isRealOtpMatch && !isDevFallback) {
         return res.status(401).json({ error: 'Invalid or expired 4-digit OTP' });
       }
