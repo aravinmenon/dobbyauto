@@ -45,13 +45,16 @@ router.get('/whatsapp/page', async (_req, res, next) => {
 <body>
   <div class="card">
     <h1>Free WhatsApp Gateway</h1>
-    <p>Open WhatsApp → Linked devices → Link a device, then scan this QR.</p>
+    <p>Open WhatsApp on <b>+91 9597072006</b> → Linked devices → Link a device.</p>
+    <p>Scan the QR, or choose <b>Link with phone number instead</b> and enter the pairing code.</p>
     <p class="${status.ready ? 'ok' : 'wait'}">${status.ready ? `Connected as ${status.connectedNumber || 'WhatsApp'}` : `Status: ${status.state}`}</p>
     ${qrDataUrl ? `<img alt="WhatsApp QR" src="${qrDataUrl}" />` : '<p>Waiting for QR or already connected.</p>'}
-    ${status.pairingCode ? `<p>Pairing code: <b>${status.pairingCode}</b></p>` : ''}
-    <p>After linking, OTP and ride alerts are sent on WhatsApp for free.</p>
+    ${status.pairingCode ? `<p>Pairing code: <b style="font-size:28px;letter-spacing:2px">${status.pairingCode}</b></p>` : ''}
+    ${status.error ? `<p class="wait">${status.error}</p>` : ''}
+    <p>After linking, free OTP and ride alerts are sent to this WhatsApp number.</p>
+    <p><a href="/">Back to TN Ride</a></p>
   </div>
-  <script>setTimeout(() => location.reload(), 4000)</script>
+  <script>${status.ready ? '' : 'setTimeout(() => location.reload(), 8000)'}</script>
 </body>
 </html>`;
     res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'unsafe-inline'");

@@ -18,6 +18,8 @@ cd admin-web && npm install && npm run dev
 
 Demo login OTP: `1234`
 
+Free OTP delivery uses the built-in WhatsApp gateway. Open `/notify/whatsapp`, link WhatsApp on `9597072006`, then request OTP from the customer app. Free Textbelt SMS is blocked for Indian numbers.
+
 ## Render deploy
 
 This repo includes `render.yaml` for a single free Render web service.
@@ -33,4 +35,4 @@ After deploy:
 - Admin: `https://<service>.onrender.com/admin/`
 - WhatsApp QR: `https://<service>.onrender.com/notify/whatsapp`
 
-The Render service runs in demo mode with in-memory data. Scan the WhatsApp QR after each restart if you want live WhatsApp alerts.
+The Render service runs in demo mode with in-memory data. After each restart, open the WhatsApp QR page and link `9597072006` by scanning the QR or entering the pairing code. Live OTP then arrives on that WhatsApp number.

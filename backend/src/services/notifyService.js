@@ -44,7 +44,7 @@ function liveSmsProvider() {
   if (process.env.FAST2SMS_API_KEY) return 'fast2sms';
   if (process.env.TWOFACTOR_API_KEY) return '2factor';
   if (process.env.SENDSMSNOW_API_TOKEN) return 'sendsmsnow';
-  if (textbeltKey()) return 'textbelt';
+  // Free Textbelt cannot deliver SMS to Indian numbers.
   return null;
 }
 
@@ -268,7 +268,13 @@ async function sendSms(phone, text, { otp } = {}) {
     }
 
     if (textbeltKey()) {
-      return sendTextbelt(to, text);
+      console.log(`[FREE SMS] Textbelt skipped for +91 ${to}; India free SMS is blocked.`);
+      return {
+        ok: false,
+        provider: 'textbelt',
+        live: false,
+        skipped: true,
+      };
     }
   } catch (err) {
     return fail('sms', err.message);
@@ -440,7 +446,7 @@ async function sendWhatsApp(phone, text, { otp } = {}) {
           ok: false,
           provider: 'whatsapp-gateway',
           live: true,
-          error: 'WhatsApp is not linked yet. Open /notify/whatsapp and scan the QR.',
+          error: 'WhatsApp is not linked yet. Open /notify/whatsapp and scan the QR or enter the pairing code.',
         };
       }
       return sendGatewayWhatsApp(to, text);
@@ -519,7 +525,7 @@ function publicNotifyResult(result, { includeLinks = isDemoNotify() } = {}) {
     whatsappOk: Boolean(result.whatsapp?.ok),
     liveSms: Boolean(result.liveSms),
     liveWhatsApp: Boolean(result.liveWhatsApp),
-    smsError: result.sms?.ok ? undefined : result.sms?.error,
+    smsError: result.sms?.ok || result.sms?.skipped ? undefined : result.sms?.error,
     whatsappError: result.whatsapp?.ok ? undefined : result.whatsapp?.error,
     ...(includePreview
       ? {

@@ -39,6 +39,8 @@ export default function App() {
   const [phone, setPhone] = useState('9597072006');
   const [otpDigits, setOtpDigits] = useState(['', '', '', '']);
   const [demoSmsBanner, setDemoSmsBanner] = useState('');
+  const [otpLinkNote, setOtpLinkNote] = useState('');
+  const [demoOtpHint, setDemoOtpHint] = useState('');
   const [driverNotifyNote, setDriverNotifyNote] = useState('');
   const otpRefs = [useRef(), useRef(), useRef(), useRef()];
   const [name, setName] = useState('Aravindhan');
@@ -171,6 +173,8 @@ export default function App() {
   async function requestOtp() {
     setError('');
     setDemoSmsBanner('');
+    setOtpLinkNote('');
+    setDemoOtpHint('');
     try {
       const res = await apiRequest('/auth/send-otp', {
         method: 'POST',
@@ -181,8 +185,14 @@ export default function App() {
       if (banners.length) {
         setDemoSmsBanner(banners.join(' • '));
       }
-      if (res.notify?.smsError || res.notify?.whatsappError) {
-        setError([res.notify.smsError, res.notify.whatsappError].filter(Boolean).join(' • '));
+      if (res.demoOtp) setDemoOtpHint(res.demoOtp);
+      if (!res.liveWhatsApp && res.whatsappQrPage) {
+        const qrUrl = `${SOCKET_URL}/notify/whatsapp`;
+        setOtpLinkNote(
+          res.pairingCode
+            ? `Free WhatsApp OTP needs linking. Open ${qrUrl} and enter pairing code ${res.pairingCode} on +91 ${phone}.`
+            : `Free WhatsApp OTP needs linking. Open ${qrUrl} and scan with +91 ${phone}.`
+        );
       }
       setAuthStep('otp');
     } catch (err) {
@@ -300,6 +310,25 @@ export default function App() {
     refreshAll();
   }
 
+  function handleLogout() {
+    localStorage.removeItem('dobby_cust_token');
+    setToken('');
+    setUser(null);
+    setActiveTrip(null);
+    setCompletedTrip(null);
+    setEstimate(null);
+    setDriverLocation(null);
+    setAuthStep('phone');
+    setNavTab('home');
+    setBookingStep('home');
+    setOtpDigits(['', '', '', '']);
+    setDemoSmsBanner('');
+    setOtpLinkNote('');
+    setDemoOtpHint('');
+    setError('');
+    setNotice('');
+  }
+
   function swapLocations() {
     const prevPickup = pickup;
     setPickup(drop);
@@ -356,14 +385,32 @@ export default function App() {
           </div>
         ) : (
           <form onSubmit={verifyOtpAndLogin} style={{ display: 'grid', gap: 16, margin: 'auto 0', textAlign: 'center' }}>
-            {demoSmsBanner && (
-              <div style={{ background: '#111827', color: '#facc15', padding: '10px 12px', borderRadius: 12, fontSize: 12, fontWeight: 700, textAlign: 'left' }}>
-                📩 {demoSmsBanner}
-              </div>
-            )}
             <div>
               <h1 style={{ margin: 0, fontSize: 26, fontWeight: 900 }}>{s.verifyTitle}</h1>
               <p style={{ color: '#6b7280', fontSize: 13 }}>{s.verifySub} <b>+91 {phone}</b></p>
+              {demoSmsBanner && (
+                <p style={{ marginTop: 10, background: '#ecfdf5', color: '#065f46', padding: 10, borderRadius: 12, fontSize: 13, fontWeight: 700 }}>
+                  {demoSmsBanner}
+                </p>
+              )}
+              {otpLinkNote && (
+                <div style={{ marginTop: 8, background: '#fff7ed', color: '#9a3412', padding: 10, borderRadius: 12, fontSize: 12 }}>
+                  <p style={{ margin: 0 }}>{otpLinkNote}</p>
+                  <a
+                    href={`${SOCKET_URL}/notify/whatsapp`}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{ display: 'inline-block', marginTop: 8, fontWeight: 800, color: '#9a3412' }}
+                  >
+                    Open WhatsApp link page
+                  </a>
+                </div>
+              )}
+              {demoOtpHint && (
+                <p style={{ marginTop: 8, color: '#854d0e', fontSize: 13, fontWeight: 800 }}>
+                  Demo OTP: {demoOtpHint}
+                </p>
+              )}
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'center', gap: 12 }}>
@@ -378,7 +425,6 @@ export default function App() {
                 />
               ))}
             </div>
-            <div style={{ fontSize: 12, color: '#6b7280' }}>Demo OTP: <b>1234</b></div>
 
             <button type="submit" className="tn-btn-gold">
               {s.verifyBtn} <ArrowRight size={18} />
@@ -545,9 +591,20 @@ export default function App() {
           <button onClick={() => switchLang(lang === 'ta' ? 'en' : 'ta')} style={{ padding: '5px 10px', borderRadius: 999, border: '1px solid #e5e7eb', background: '#fff', fontWeight: 700, fontSize: 11, cursor: 'pointer' }}>
             {lang === 'ta' ? 'EN' : 'தமிழ்'}
           </button>
-          <div style={{ width: 32, height: 32, borderRadius: '50%', background: '#facc15', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 13 }}>
+          <button
+            onClick={() => setNavTab('profile')}
+            title="Profile"
+            style={{ width: 32, height: 32, borderRadius: '50%', background: '#facc15', border: 'none', cursor: 'pointer', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 13 }}
+          >
             {(user?.name || name || 'R')[0].toUpperCase()}
-          </div>
+          </button>
+          <button
+            onClick={handleLogout}
+            title="Logout"
+            style={{ width: 32, height: 32, borderRadius: '50%', background: '#fee2e2', color: '#dc2626', border: 'none', cursor: 'pointer', display: 'grid', placeItems: 'center' }}
+          >
+            <LogOut size={15} />
+          </button>
         </div>
       </header>
 
@@ -896,7 +953,7 @@ export default function App() {
             <button onClick={() => apiRequest('/auth/emergency-contact', { method: 'PATCH', token, body: { emergencyContact } }).then(() => setNotice('Saved!'))} className="tn-btn-gold">
               Save Contact
             </button>
-            <button onClick={() => { localStorage.removeItem('dobby_cust_token'); setToken(''); }} className="tn-btn-outline" style={{ color: '#dc2626', borderColor: '#fecaca' }}>
+            <button onClick={handleLogout} className="tn-btn-outline" style={{ color: '#dc2626', borderColor: '#fecaca' }}>
               <LogOut size={16} /> Logout
             </button>
           </div>

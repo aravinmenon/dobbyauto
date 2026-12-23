@@ -28,5 +28,7 @@ services:
         value: textbelt
       - key: FREE_WHATSAPP_GATEWAY
         value: "true"
+      - key: WHATSAPP_PAIR_PHONE
+        value: "9597072006"
       - key: UPLOAD_DIR
         value: ./backend/uploads

@@ -25,6 +25,35 @@ let lastQrDataUrl = '';
 let pairingCode = '';
 let connectedNumber = '';
 let lastError = '';
+let reconnectTimer = null;
+let pairingRequested = false;
+
+function pairPhoneNumber() {
+  const raw = String(process.env.WHATSAPP_PAIR_PHONE || '').replace(/\D/g, '');
+  if (raw.length === 10) return `91${raw}`;
+  if (raw.length >= 11) return raw;
+  return '';
+}
+
+function clearSessionDir() {
+  try {
+    fs.rmSync(SESSION_DIR, { recursive: true, force: true });
+  } catch {
+    // Session files can be locked briefly while the socket closes
+  }
+  fs.mkdirSync(SESSION_DIR, { recursive: true });
+}
+
+function scheduleReconnect(delayMs, resetSession) {
+  if (reconnectTimer) clearTimeout(reconnectTimer);
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    if (resetSession) clearSessionDir();
+    connectGateway().catch((err) => {
+      lastError = err.message;
+    });
+  }, delayMs);
+}
 
 function gatewayEnabled() {
   return process.env.NODE_ENV !== 'test' && process.env.FREE_WHATSAPP_GATEWAY !== 'false';
@@ -69,10 +98,14 @@ async function connectGateway() {
     const makeWASocket = baileys.default;
     const { DisconnectReason, useMultiFileAuthState, fetchLatestBaileysVersion } = baileys;
     const { state, saveCreds } = await useMultiFileAuthState(SESSION_DIR);
-    const { version } = await fetchLatestBaileysVersion();
+    const { version } = await Promise.race([
+      fetchLatestBaileysVersion(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('WhatsApp version lookup timed out')), 12000)),
+    ]);
 
     connectionState = 'connecting';
     lastError = '';
+    pairingRequested = false;
 
     sock = makeWASocket({
       version,
@@ -89,13 +122,17 @@ async function connectGateway() {
       if (qr) {
         connectionState = 'qr';
         await refreshQrImage(qr);
-        const pairPhone = String(process.env.WHATSAPP_PAIR_PHONE || '').replace(/\D/g, '');
-        if (pairPhone.length >= 10 && sock && !sock.authState?.creds?.registered) {
+        const pairPhone = pairPhoneNumber();
+        if (pairPhone && sock && !sock.authState?.creds?.registered && !pairingRequested) {
+          pairingRequested = true;
           try {
-            pairingCode = await sock.requestPairingCode(pairPhone.length === 10 ? `91${pairPhone}` : pairPhone);
-            console.log(`[FREE WHATSAPP] Pairing code: ${pairingCode}`);
+            pairingCode = await sock.requestPairingCode(pairPhone);
+            lastError = '';
+            console.log(`[FREE WHATSAPP] Pairing code for +${pairPhone}: ${pairingCode}`);
           } catch (err) {
             lastError = err.message;
+            if (!/rate-overlimit/i.test(err.message)) pairingRequested = false;
+            console.log(`[FREE WHATSAPP] Pairing code failed: ${err.message}`);
           }
         }
       }
@@ -116,12 +153,17 @@ async function connectGateway() {
         lastError = lastDisconnect?.error?.message || 'WhatsApp connection closed';
         sock = null;
         starting = null;
-        if (!loggedOut && gatewayEnabled()) {
-          setTimeout(() => {
-            connectGateway().catch((err) => {
-              lastError = err.message;
-            });
-          }, 2500);
+        lastQr = '';
+        lastQrDataUrl = '';
+        pairingCode = '';
+        pairingRequested = false;
+        if (gatewayEnabled()) {
+          if (loggedOut) {
+            console.log('[FREE WHATSAPP] Session logged out. Creating a fresh QR/pairing code.');
+            scheduleReconnect(1200, true);
+          } else {
+            scheduleReconnect(2500, false);
+          }
         }
       }
     });
@@ -144,6 +186,18 @@ async function startWhatsAppGateway() {
   return connectGateway();
 }
 
+async function waitForLinkState(timeoutMs = 12000) {
+  if (!gatewayEnabled()) return getStatus();
+  await startWhatsAppGateway().catch(() => {});
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < timeoutMs) {
+    const status = getStatus();
+    if (status.ready || status.pairingCode || status.qrAvailable) return status;
+    await new Promise((resolve) => setTimeout(resolve, 400));
+  }
+  return getStatus();
+}
+
 async function sendGatewayWhatsApp(phone, text) {
   const to = String(phone || '').replace(/\D/g, '').slice(-10);
   if (to.length !== 10) {
@@ -158,7 +212,7 @@ async function sendGatewayWhatsApp(phone, text) {
       ok: false,
       provider: 'whatsapp-gateway',
       live: true,
-      error: 'WhatsApp is not linked yet. Open http://localhost:4000/notify/whatsapp and scan the QR.',
+      error: 'WhatsApp is not linked yet. Open /notify/whatsapp and scan the QR or enter the pairing code.',
     };
   }
 
@@ -186,6 +240,7 @@ module.exports = {
   isReady,
   getStatus,
   startWhatsAppGateway,
+  waitForLinkState,
   sendGatewayWhatsApp,
   getQrDataUrl,
 };

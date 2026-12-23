@@ -7,6 +7,7 @@ const db = require('../config/db');
 const env = require('../config/env');
 const { requireAuth } = require('../middleware/auth');
 const { notifyPhone, publicNotifyResult, providerStatus } = require('../services/notifyService');
+const { getStatus, waitForLinkState } = require('../services/whatsappGateway');
 
 const router = express.Router();
 
@@ -28,9 +29,11 @@ router.post('/send-otp', async (req, res) => {
   otpStore.set(phone, { otp, expiresAt: Date.now() + 5 * 60 * 1000 });
 
   const text = `Your TN Ride OTP is ${otp}. Valid for 5 minutes.`;
+  await waitForLinkState().catch(() => {});
   const notify = await notifyPhone(phone, text, { otp });
 
   const status = providerStatus();
+  const gateway = getStatus();
   const liveDelivered = notify.liveSms || notify.liveWhatsApp;
   const delivered = notify.sms.ok || notify.whatsapp.ok;
   if (!delivered && env.authMode !== 'dev' && !env.demoMode) {
@@ -57,8 +60,11 @@ router.post('/send-otp', async (req, res) => {
     phone,
     message: liveBits.length
       ? `4-digit OTP sent to +91 ${phone} by ${liveBits.join(' and ')}`
-      : `Demo OTP generated for +91 ${phone}. Add a live SMS/WhatsApp API key to deliver it to the phone.`,
+      : `OTP generated for +91 ${phone}. Link WhatsApp at /notify/whatsapp to receive it on this phone.`,
     notify: publicNotifyResult(notify),
+    whatsappReady: status.whatsappReady,
+    whatsappQrPage: gateway.enabled ? '/notify/whatsapp' : undefined,
+    pairingCode: gateway.pairingCode || undefined,
     ...(env.demoMode || env.authMode === 'dev'
       ? {
           demoOtp: otp,
