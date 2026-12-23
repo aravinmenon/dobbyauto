@@ -33,7 +33,8 @@ router.post('/send-otp', async (req, res) => {
   const status = providerStatus();
   const liveDelivered = notify.liveSms || notify.liveWhatsApp;
   const delivered = notify.sms.ok || notify.whatsapp.ok;
-  if (status.notifyMode === 'live' && !liveDelivered) {
+  const requireLiveDelivery = status.notifyMode === 'live' || env.nodeEnv === 'production';
+  if (requireLiveDelivery && !liveDelivered) {
     return res.status(502).json({
       error: notify.sms.error || notify.whatsapp.error || 'Live OTP delivery failed. Add SMS or WhatsApp API keys.',
       notify: publicNotifyResult(notify),

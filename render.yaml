@@ -30,6 +30,12 @@ services:
         value: "false"
       - key: UPLOAD_DIR
         value: ./backend/uploads
+      - key: TEXTPLATE_API_TOKEN
+        sync: false
+      - key: TEXTPLATE_TEMPLATE_ID
+        sync: false
+      - key: TEXTPLATE_DETAIL_TEMPLATE_ID
+        sync: false
       - key: MSG91_AUTH_KEY
         sync: false
       - key: MSG91_TEMPLATE_ID
@@ -49,6 +55,10 @@ services:
       - key: SMSGATE_USERNAME
         sync: false
       - key: SMSGATE_PASSWORD
+        sync: false
+      - key: TEXTBEE_API_KEY
+        sync: false
+      - key: TEXTBEE_DEVICE_ID
         sync: false
       - key: WHATSAPP_TOKEN
         sync: false

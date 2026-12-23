@@ -18,7 +18,7 @@ cd admin-web && npm install && npm run dev
 
 Login OTP is still 4 digits. After a driver accepts a booking, the backend issues a 6-digit trip OTP, stores only the hash, and sends the customer booking details plus OTP by SMS and WhatsApp. The driver message never includes the OTP.
 
-Default messaging is `NOTIFY_MODE=mock`, which prints SMS and WhatsApp to the backend console at no cost. Real India SMS and WhatsApp authentication messages are paid and need DLT / approved templates. See [docs/otp-templates.md](docs/otp-templates.md).
+Default messaging is `NOTIFY_MODE=mock`, which prints SMS and WhatsApp to the backend console at no cost. For free daily OTP SMS with no payment, connect SMSGate or textbee on an Android phone. Paid India SMS and WhatsApp still need Textplate, Fast2SMS, or Meta WhatsApp Cloud. See [docs/otp-templates.md](docs/otp-templates.md).
 
 Trip OTP APIs:
 
@@ -42,4 +42,4 @@ After deploy:
 - Driver: `https://<service>.onrender.com/driver/`
 - Admin: `https://<service>.onrender.com/admin/`
 
-Render is set to `NOTIFY_MODE=live`. Real OTP delivery to a phone needs at least one SMS or WhatsApp API key in the Render Environment page. See [docs/otp-templates.md](docs/otp-templates.md).
+Set Render Environment to `NOTIFY_MODE=live` and add SMSGate or textbee keys from the Android gateway phone. Until those keys are present, Get OTP cannot deliver a code to the phone. See [docs/otp-templates.md](docs/otp-templates.md).

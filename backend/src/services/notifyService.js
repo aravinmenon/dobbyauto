@@ -59,8 +59,11 @@ function isDemoNotify() {
 
 function configuredSmsProviders() {
   const providers = [];
-  if (process.env.MSG91_AUTH_KEY) providers.push('msg91');
+  // Free Android SIM gateways first: no per-SMS payment, enough for 20-30 OTP SMS a day.
   if (process.env.SMSGATE_USERNAME && process.env.SMSGATE_PASSWORD) providers.push('smsgate');
+  if (process.env.TEXTBEE_API_KEY) providers.push('textbee');
+  if (process.env.TEXTPLATE_API_TOKEN) providers.push('textplate');
+  if (process.env.MSG91_AUTH_KEY) providers.push('msg91');
   if (process.env.FAST2SMS_API_KEY) providers.push('fast2sms');
   if (process.env.TWOFACTOR_API_KEY) providers.push('2factor');
   if (process.env.SENDSMSNOW_API_TOKEN) providers.push('sendsmsnow');
@@ -195,9 +198,7 @@ async function sendFast2Sms({ phone, text, otp, otpExpiryMinutes }) {
   }
 
   let body;
-  if (otp) {
-    body = { route: 'otp', variables_values: String(otp), numbers: phone };
-  } else if (process.env.FAST2SMS_SENDER_ID && process.env.FAST2SMS_DLT_MESSAGE_ID) {
+  if (process.env.FAST2SMS_SENDER_ID && process.env.FAST2SMS_DLT_MESSAGE_ID && !otp) {
     body = {
       route: 'dlt',
       sender_id: process.env.FAST2SMS_SENDER_ID,
@@ -206,9 +207,9 @@ async function sendFast2Sms({ phone, text, otp, otpExpiryMinutes }) {
       numbers: phone,
     };
   } else {
-    const error = 'Booking SMS needs FAST2SMS_SENDER_ID and FAST2SMS_DLT_MESSAGE_ID for an approved DLT template';
-    console.error(`[NOTIFY] Fast2SMS details send skipped for ${maskPhone(phone)}: ${error}`);
-    return fail('fast2sms', error);
+    // Quick SMS needs no DLT template. Fast2SMS still requires a ₹100 recharge
+    // and Quick API Access before route=q accepts API traffic.
+    body = { route: 'q', message: String(text || '').slice(0, 160), numbers: phone };
   }
 
   const smsRes = await fetchWithTimeout('https://www.fast2sms.com/dev/bulkV2', {
@@ -289,6 +290,50 @@ async function sendMsg91(phone, text, { otp } = {}) {
   return ok('msg91', { requestId: json?.request_id || json?.message });
 }
 
+async function sendTextplate(phone, text, { otp, otpExpiryMinutes } = {}) {
+  const token = process.env.TEXTPLATE_API_TOKEN;
+  const otpTemplateId = process.env.TEXTPLATE_TEMPLATE_ID;
+  const detailTemplateId = process.env.TEXTPLATE_DETAIL_TEMPLATE_ID;
+  if (!token) {
+    return fail('textplate', 'Set TEXTPLATE_API_TOKEN');
+  }
+
+  const form = new FormData();
+  form.append('mobileNumber', e164(phone));
+
+  if (otp) {
+    if (!otpTemplateId) {
+      return fail('textplate', 'Set TEXTPLATE_TEMPLATE_ID for the built-in OTP template');
+    }
+    const expiryMinutes = Number(otpExpiryMinutes) > 0 ? Number(otpExpiryMinutes) : 5;
+    form.append('templateId', otpTemplateId);
+    form.append('otpValue', String(otp));
+    form.append('expiryValue', `${expiryMinutes} minutes`.slice(0, 15));
+  } else {
+    if (!detailTemplateId) {
+      return fail('textplate', 'Set TEXTPLATE_DETAIL_TEMPLATE_ID for booking SMS');
+    }
+    form.append('templateId', detailTemplateId);
+    form.append('detailValue', String(text || '').slice(0, 30));
+  }
+
+  const smsRes = await fetchWithTimeout('https://api.textplate.in/v1/send-sms', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: form,
+  });
+  const { json, text: raw } = await readBody(smsRes);
+  if (!smsRes.ok || json?.status === 'error' || json?.error) {
+    const error = apiMessage(json, raw, 'Textplate delivery failed');
+    console.error(`[NOTIFY] Textplate send failed for ${maskPhone(phone)}: ${error}`);
+    return fail('textplate', error);
+  }
+  return ok('textplate', {
+    requestId: json?.request_id || json?.id || json?.messageId,
+    providerMessage: json?.message || 'OTP sent successfully',
+  });
+}
+
 async function sendSmsGate(phone, text) {
   const base = (process.env.SMSGATE_BASE_URL || 'https://api.sms-gate.app/3rdparty/v1').replace(/\/$/, '');
   const auth = Buffer.from(`${process.env.SMSGATE_USERNAME}:${process.env.SMSGATE_PASSWORD}`).toString('base64');
@@ -307,7 +352,39 @@ async function sendSmsGate(phone, text) {
   if (!smsRes.ok) {
     return fail('smsgate', apiMessage(json, raw, 'SMSGate delivery failed'));
   }
-  return ok('smsgate', { requestId: json?.id });
+  return ok('smsgate', { requestId: json?.id, providerMessage: 'SMS queued on the Android gateway phone' });
+}
+
+async function sendTextbee(phone, text) {
+  const apiKey = process.env.TEXTBEE_API_KEY;
+  if (!apiKey) {
+    return fail('textbee', 'Set TEXTBEE_API_KEY');
+  }
+
+  const payload = {
+    recipients: [e164(phone)],
+    message: String(text || ''),
+  };
+  if (process.env.TEXTBEE_DEVICE_ID) payload.deviceId = process.env.TEXTBEE_DEVICE_ID;
+
+  const smsRes = await fetchWithTimeout('https://api.textbee.dev/api/v1/gateway/send-sms', {
+    method: 'POST',
+    headers: {
+      'x-api-key': apiKey,
+      'Content-Type': 'application/json',
+      'Idempotency-Key': crypto.randomUUID(),
+    },
+    body: JSON.stringify(payload),
+  });
+  const { json, text: raw } = await readBody(smsRes);
+  const accepted = json?.data?.success !== false;
+  if (!smsRes.ok || !accepted) {
+    return fail('textbee', apiMessage(json, raw, 'textbee delivery failed'));
+  }
+  return ok('textbee', {
+    requestId: json?.data?.smsBatchId || json?.data?.id,
+    providerMessage: json?.data?.message || 'SMS queued on the Android gateway phone',
+  });
 }
 
 async function sendSms(phone, text, { otp, otpExpiryMinutes } = {}) {
@@ -322,8 +399,12 @@ async function sendSms(phone, text, { otp, otpExpiryMinutes } = {}) {
   }
 
   const attempts = [];
-  if (process.env.MSG91_AUTH_KEY) attempts.push(() => sendMsg91(to, text, { otp }));
   if (process.env.SMSGATE_USERNAME && process.env.SMSGATE_PASSWORD) attempts.push(() => sendSmsGate(to, text));
+  if (process.env.TEXTBEE_API_KEY) attempts.push(() => sendTextbee(to, text));
+  if (process.env.TEXTPLATE_API_TOKEN) {
+    attempts.push(() => sendTextplate(to, text, { otp, otpExpiryMinutes }));
+  }
+  if (process.env.MSG91_AUTH_KEY) attempts.push(() => sendMsg91(to, text, { otp }));
   if (process.env.FAST2SMS_API_KEY) {
     attempts.push(() => sendFast2Sms({ phone: to, text, otp, otpExpiryMinutes }));
   }
