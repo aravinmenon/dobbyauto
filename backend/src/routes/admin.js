@@ -6,6 +6,7 @@ const db = require('../config/db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { uploadRoot } = require('../middleware/upload');
 const { sanitizeTrip } = require('../services/tripOtpService');
+const fareService = require('../services/fareService');
 
 const router = express.Router();
 router.use(requireAuth, requireRole('admin'));
@@ -108,6 +109,74 @@ router.post('/drivers/:id/settle', async (req, res, next) => {
 
     if (!updated) return res.status(404).json({ error: 'Driver not found' });
     return res.json({ driver: updated });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get('/customers', async (_req, res, next) => {
+  try {
+    const { rows } = await db.query(
+      `SELECT id, name, phone, home_address, work_address, created_at
+       FROM users WHERE role = 'customer'
+       ORDER BY created_at DESC`
+    );
+    return res.json({ customers: rows });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/estimate', async (req, res, next) => {
+  try {
+    const parsed = z
+      .object({
+        pickupLat: z.number().min(-90).max(90),
+        pickupLng: z.number().min(-180).max(180),
+        dropLat: z.number().min(-90).max(90),
+        dropLng: z.number().min(-180).max(180),
+        vehicleType: z.enum(['auto', 'mini', 'sedan', 'suv']).default('auto'),
+        tripType: z.enum(['local', 'outstation', 'airport', 'rental']).default('local'),
+        customerId: z.string().optional(),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid coordinates', details: parsed.error.flatten() });
+    }
+
+    const { pickupLat, pickupLng, dropLat, dropLng, vehicleType, tripType, customerId } = parsed.data;
+    const config =
+      (await fareService.getActiveFareConfig('Kaveripattinam', vehicleType, tripType)) ||
+      (tripType !== 'local' ? await fareService.getActiveFareConfig('Kaveripattinam', vehicleType, 'local') : null);
+    if (!config) {
+      return res.status(404).json({ error: `Fare not configured for ${vehicleType} (${tripType})` });
+    }
+
+    const route = await fareService.getRouteDistanceKm(pickupLat, pickupLng, dropLat, dropLng);
+    const fare = fareService.calculateFare(config, route.distanceKm);
+    let customer = null;
+    if (customerId) {
+      const found = await db.query('SELECT id, name, phone FROM users WHERE id = $1', [customerId]);
+      customer = found.rows[0] || null;
+    }
+
+    return res.json({
+      customer,
+      vehicleType,
+      tripType,
+      distanceKm: route.distanceKm,
+      durationMin: route.durationMin,
+      estimatedFare: fare.estimatedFare,
+      isNight: fare.isNight,
+      baseFare: fare.baseFare,
+      baseKm: fare.baseKm,
+      extraKm: fare.extraKm,
+      extraFare: fare.extraFare,
+      perKmRate: fare.perKmRate,
+      nightMultiplier: fare.nightMultiplier,
+      currency: 'INR',
+      routeSource: route.source,
+    });
   } catch (err) {
     return next(err);
   }

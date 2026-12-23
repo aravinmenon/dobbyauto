@@ -41,21 +41,29 @@ router.post('/estimate', requireAuth, async (req, res, next) => {
     }
 
     const { pickupLat, pickupLng, dropLat, dropLng, vehicleType, tripType } = parsed.data;
-    const config = await fareService.getActiveFareConfig('Kaveripattinam', vehicleType, tripType);
+    const config =
+      (await fareService.getActiveFareConfig('Kaveripattinam', vehicleType, tripType)) ||
+      (tripType !== 'local' ? await fareService.getActiveFareConfig('Kaveripattinam', vehicleType, 'local') : null);
     if (!config) {
       return res.status(404).json({ error: `Fare not configured for ${vehicleType} (${tripType})` });
     }
 
     const route = await fareService.getRouteDistanceKm(pickupLat, pickupLng, dropLat, dropLng);
-    const { estimatedFare, isNight } = fareService.calculateFare(config, route.distanceKm);
+    const fare = fareService.calculateFare(config, route.distanceKm);
 
     return res.json({
       vehicleType,
       tripType,
       distanceKm: route.distanceKm,
       durationMin: route.durationMin,
-      estimatedFare,
-      isNight,
+      estimatedFare: fare.estimatedFare,
+      isNight: fare.isNight,
+      baseFare: fare.baseFare,
+      baseKm: fare.baseKm,
+      extraKm: fare.extraKm,
+      extraFare: fare.extraFare,
+      perKmRate: fare.perKmRate,
+      nightMultiplier: fare.nightMultiplier,
       currency: 'INR',
       routeSource: route.source,
     });
@@ -71,6 +79,12 @@ router.post('/', requireAuth, requireRole('customer'), async (req, res, next) =>
       pickupAddress: z.string().min(2).max(250),
       dropAddress: z.string().min(2).max(250),
       paymentMethod: z.enum(['cash', 'upi']).default('cash'),
+      pickupNote: z.string().max(200).optional().or(z.literal('')),
+      riderName: z.string().max(100).optional().or(z.literal('')),
+      riderPhone: z.string().max(15).optional().or(z.literal('')),
+      passengerCount: z.number().int().min(1).max(6).optional(),
+      goodsDetails: z.string().max(200).optional().or(z.literal('')),
+      scheduledAt: z.string().max(40).optional().or(z.literal('')),
     });
 
     const parsed = bookSchema.safeParse(req.body);
@@ -89,7 +103,9 @@ router.post('/', requireAuth, requireRole('customer'), async (req, res, next) =>
       return res.status(409).json({ error: 'You already have an active trip', tripId: activeCheck.rows[0].id });
     }
 
-    const config = await fareService.getActiveFareConfig('Kaveripattinam', d.vehicleType, d.tripType);
+    const config =
+      (await fareService.getActiveFareConfig('Kaveripattinam', d.vehicleType, d.tripType)) ||
+      (d.tripType !== 'local' ? await fareService.getActiveFareConfig('Kaveripattinam', d.vehicleType, 'local') : null);
     if (!config) {
       return res.status(404).json({ error: 'Service not available for selected vehicle/trip type' });
     }
@@ -102,9 +118,10 @@ router.post('/', requireAuth, requireRole('customer'), async (req, res, next) =>
         customer_id, vehicle_type, trip_type,
         pickup_lat, pickup_lng, pickup_address,
         drop_lat, drop_lng, drop_address,
-        estimated_km, estimated_fare, payment_method
+        estimated_km, estimated_fare, payment_method,
+        pickup_note, rider_name, rider_phone, passenger_count, goods_details, scheduled_at
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
       RETURNING *`,
       [
         req.user.id,
@@ -119,6 +136,12 @@ router.post('/', requireAuth, requireRole('customer'), async (req, res, next) =>
         route.distanceKm,
         estimatedFare,
         d.paymentMethod,
+        d.pickupNote || null,
+        d.riderName || null,
+        d.riderPhone ? String(d.riderPhone).replace(/\D/g, '').slice(-10) : null,
+        d.passengerCount || 1,
+        d.goodsDetails || null,
+        d.scheduledAt || null,
       ]
     );
     const trip = rows[0];
@@ -154,6 +177,13 @@ router.post('/', requireAuth, requireRole('customer'), async (req, res, next) =>
           estimatedKm: trip.estimated_km,
           estimatedFare: trip.estimated_fare,
           distanceToPickupKm: drv.distanceKm,
+          paymentMethod: trip.payment_method,
+          pickupNote: trip.pickup_note,
+          riderName: trip.rider_name,
+          riderPhone: trip.rider_phone,
+          passengerCount: trip.passenger_count,
+          goodsDetails: trip.goods_details,
+          scheduledAt: trip.scheduled_at,
         });
       }
 

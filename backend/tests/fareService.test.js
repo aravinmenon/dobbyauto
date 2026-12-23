@@ -18,6 +18,7 @@ test('calculateFare applies base fare within base_km during daytime', () => {
   const res = calculateFare(config, 1.2, daytime);
   assert.equal(res.estimatedFare, 40);
   assert.equal(res.isNight, false);
+  assert.equal(res.extraKm, 0);
 });
 
 test('calculateFare adds per-km rate beyond base_km and applies night multiplier', () => {
@@ -26,6 +27,7 @@ test('calculateFare adds per-km rate beyond base_km and applies night multiplier
   const dayRes = calculateFare(config, 3.5, daytime);
   // 40 + (3.5 - 1.5) * 18 = 76
   assert.equal(dayRes.estimatedFare, 76);
+  assert.equal(dayRes.extraKm, 2);
 
   const nighttime = new Date('2026-12-21T23:00:00');
   const nightRes = calculateFare(config, 3.5, nighttime);

@@ -74,6 +74,44 @@ body {
   border-color: #f59e0b;
   background: #ffffff;
 }
+.tn-suggest {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 30;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
+  max-height: 220px;
+  overflow: auto;
+}
+.tn-suggest-item {
+  width: 100%;
+  border: none;
+  background: transparent;
+  text-align: left;
+  padding: 9px 10px;
+  cursor: pointer;
+  display: grid;
+  gap: 2px;
+}
+.tn-suggest-item b {
+  font-size: 13px;
+}
+.tn-suggest-item span {
+  font-size: 11px;
+  color: #6b7280;
+}
+.tn-suggest-item.muted {
+  color: #6b7280;
+  font-size: 12px;
+  cursor: default;
+}
+.tn-suggest-item:hover {
+  background: #fffbeb;
+}
 .tn-otp-box {
   width: 54px;
   height: 58px;

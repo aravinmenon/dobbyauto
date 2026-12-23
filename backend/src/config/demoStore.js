@@ -27,6 +27,13 @@ function createInitialState() {
         emergency_contact: null,
         fcm_token: null,
         is_active: true,
+        profile_completed: true,
+        home_address: null,
+        home_lat: null,
+        home_lng: null,
+        work_address: null,
+        work_lat: null,
+        work_lng: null,
         created_at: nowIso(),
       },
       {
@@ -40,6 +47,13 @@ function createInitialState() {
         emergency_contact: '9876500000',
         fcm_token: null,
         is_active: true,
+        profile_completed: true,
+        home_address: null,
+        home_lat: null,
+        home_lng: null,
+        work_address: null,
+        work_lat: null,
+        work_lng: null,
         created_at: nowIso(),
       },
       {
@@ -53,6 +67,13 @@ function createInitialState() {
         emergency_contact: null,
         fcm_token: null,
         is_active: true,
+        profile_completed: true,
+        home_address: null,
+        home_lat: null,
+        home_lng: null,
+        work_address: null,
+        work_lat: null,
+        work_lng: null,
         created_at: nowIso(),
       },
       {
@@ -66,6 +87,13 @@ function createInitialState() {
         emergency_contact: null,
         fcm_token: null,
         is_active: true,
+        profile_completed: true,
+        home_address: null,
+        home_lat: null,
+        home_lng: null,
+        work_address: null,
+        work_lat: null,
+        work_lng: null,
         created_at: nowIso(),
       },
       {
@@ -79,6 +107,13 @@ function createInitialState() {
         emergency_contact: null,
         fcm_token: null,
         is_active: true,
+        profile_completed: true,
+        home_address: null,
+        home_lat: null,
+        home_lng: null,
+        work_address: null,
+        work_lat: null,
+        work_lng: null,
         created_at: nowIso(),
       },
     ],
@@ -221,6 +256,13 @@ async function demoQuery(text, params = []) {
       emergency_contact: null,
       fcm_token: null,
       is_active: true,
+      profile_completed: Boolean(params[0] && params[0] !== 'User'),
+      home_address: null,
+      home_lat: null,
+      home_lng: null,
+      work_address: null,
+      work_lat: null,
+      work_lng: null,
       created_at: nowIso(),
     };
     state.users.push(user);
@@ -241,6 +283,13 @@ async function demoQuery(text, params = []) {
       emergency_contact: null,
       fcm_token: null,
       is_active: true,
+      profile_completed: true,
+      home_address: null,
+      home_lat: null,
+      home_lng: null,
+      work_address: null,
+      work_lat: null,
+      work_lng: null,
       created_at: nowIso(),
     };
     state.users.push(user);
@@ -267,6 +316,22 @@ async function demoQuery(text, params = []) {
     if (u) u.emergency_contact = params[0];
     return { rows: u ? [u] : [] };
   }
+  if (sql.startsWith('UPDATE users SET name = $1, email = $2, emergency_contact = $3, profile_completed = TRUE')) {
+    const u = state.users.find((x) => x.id === params[9]);
+    if (u) {
+      u.name = params[0];
+      u.email = params[1];
+      u.emergency_contact = params[2];
+      u.profile_completed = true;
+      u.home_address = params[3];
+      u.home_lat = params[4];
+      u.home_lng = params[5];
+      u.work_address = params[6];
+      u.work_lat = params[7];
+      u.work_lng = params[8];
+    }
+    return { rows: u ? [u] : [] };
+  }
   if (sql.startsWith('SELECT id, fcm_token FROM users WHERE id = ANY($1::uuid[])')) {
     const ids = params[0] || [];
     return { rows: state.users.filter((u) => ids.includes(u.id) && u.fcm_token) };
@@ -280,6 +345,27 @@ async function demoQuery(text, params = []) {
   }
   if (sql.startsWith('SELECT fcm_token, language, phone, name FROM users WHERE id = $1')) {
     return { rows: state.users.filter((u) => u.id === params[0]) };
+  }
+  if (sql.includes("FROM users WHERE role = 'customer'")) {
+    return {
+      rows: state.users
+        .filter((u) => u.role === 'customer')
+        .map((u) => ({
+          id: u.id,
+          name: u.name,
+          phone: u.phone,
+          home_address: u.home_address,
+          work_address: u.work_address,
+          created_at: u.created_at,
+        })),
+    };
+  }
+  if (sql.startsWith('SELECT id, name, phone FROM users WHERE id = $1')) {
+    return {
+      rows: state.users
+        .filter((u) => u.id === params[0])
+        .map((u) => ({ id: u.id, name: u.name, phone: u.phone })),
+    };
   }
 
   // FARE CONFIGS
@@ -470,6 +556,12 @@ async function demoQuery(text, params = []) {
       ride_otp_last_sent_at: null,
       payment_method: params[11],
       payment_status: 'pending',
+      pickup_note: params[12] || null,
+      rider_name: params[13] || null,
+      rider_phone: params[14] || null,
+      passenger_count: params[15] || 1,
+      goods_details: params[16] || null,
+      scheduled_at: params[17] || null,
       status: 'requested',
       cancelled_by: null,
       cancel_reason: null,

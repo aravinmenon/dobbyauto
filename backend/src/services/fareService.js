@@ -59,7 +59,8 @@ function calculateFare(config, distanceKm, now = new Date()) {
   const nightMultiplier = Number(config.night_multiplier || 1);
 
   const extraKm = Math.max(0, distanceKm - baseKm);
-  let fare = baseFare + extraKm * perKmRate;
+  const extraFare = extraKm * perKmRate;
+  let fare = baseFare + extraFare;
 
   const night = isNightHour(now);
   if (night) {
@@ -69,6 +70,13 @@ function calculateFare(config, distanceKm, now = new Date()) {
   return {
     estimatedFare: Math.round(fare),
     isNight: night,
+    baseFare,
+    baseKm,
+    extraKm: Number(extraKm.toFixed(2)),
+    extraFare: Math.round(extraFare),
+    perKmRate,
+    nightMultiplier,
+    distanceKm: Number(distanceKm),
   };
 }
 

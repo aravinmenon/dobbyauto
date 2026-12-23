@@ -1,11 +1,24 @@
+function isNativeApp() {
+  return typeof window !== 'undefined' && Boolean(window.Capacitor?.isNativePlatform?.());
+}
+
 function isLocalHost() {
   return typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
 }
 
+const LIVE_ORIGIN = 'https://dobbyauto.onrender.com';
+
 const API_BASE =
-  import.meta.env.VITE_API_URL || (isLocalHost() ? 'http://localhost:4000/api/v1' : `${window.location.origin}/api/v1`);
+  import.meta.env.VITE_API_URL ||
+  (isNativeApp() ? `${LIVE_ORIGIN}/api/v1` : isLocalHost() ? 'http://localhost:4000/api/v1' : `${window.location.origin}/api/v1`);
 export const SOCKET_URL =
-  import.meta.env.VITE_SOCKET_URL || (isLocalHost() ? 'http://localhost:4000' : window.location.origin);
+  import.meta.env.VITE_SOCKET_URL || (isNativeApp() ? LIVE_ORIGIN : isLocalHost() ? 'http://localhost:4000' : window.location.origin);
+
+export function apkDownloadUrl(kind = 'driver') {
+  const file = kind === 'driver' ? 'tnride-driver-0.2.0.apk' : 'tnride-customer-0.1.2.apk';
+  const origin = isNativeApp() ? LIVE_ORIGIN : isLocalHost() ? 'http://localhost:4000' : window.location.origin;
+  return `${origin}/downloads/${file}`;
+}
 
 export async function apiRequest(path, { method = 'GET', token, body } = {}) {
   const res = await fetch(`${API_BASE}${path}`, {

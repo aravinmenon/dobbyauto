@@ -21,6 +21,7 @@ const env = {
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
   authMode: process.env.AUTH_MODE || 'dev',
   googleClientId: process.env.GOOGLE_CLIENT_ID || '',
+  googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY || '',
   firebaseServiceAccountPath: process.env.FIREBASE_SERVICE_ACCOUNT_PATH || '',
   osrmBaseUrl: process.env.OSRM_BASE_URL || 'https://router.project-osrm.org',
   uploadDir: process.env.UPLOAD_DIR || './uploads',

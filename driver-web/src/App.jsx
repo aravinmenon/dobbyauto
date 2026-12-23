@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import L from 'leaflet';
-import { apiRequest, SOCKET_URL } from './api';
+import { apiRequest, SOCKET_URL, apkDownloadUrl } from './api';
 
 function LiveMap({ trip, driverLocation }) {
   const ref = useRef(null);
@@ -93,6 +93,13 @@ export default function App() {
         pickup_lng: payload.pickupLng,
         estimated_fare: payload.estimatedFare,
         estimated_km: payload.estimatedKm,
+        payment_method: payload.paymentMethod,
+        pickup_note: payload.pickupNote,
+        rider_name: payload.riderName,
+        rider_phone: payload.riderPhone,
+        passenger_count: payload.passengerCount,
+        goods_details: payload.goodsDetails,
+        scheduled_at: payload.scheduledAt,
       });
       setNote('New booking alert received');
     });
@@ -222,6 +229,11 @@ export default function App() {
           <input className="input" value={otp} onChange={(e) => setOtp(e.target.value)} placeholder="OTP 1234" />
           <button className="btn gold" type="submit">Login as driver</button>
         </form>
+        {!window.Capacitor?.isNativePlatform?.() && (
+          <a className="btn dark" href={apkDownloadUrl('driver')} style={{ textAlign: 'center', textDecoration: 'none' }}>
+            Download Driver APK 0.2.0
+          </a>
+        )}
       </div>
     );
   }
@@ -247,7 +259,13 @@ export default function App() {
           <div style={{ color: '#facc15', fontWeight: 900 }}>New booking</div>
           <div style={{ fontSize: 28, fontWeight: 900, margin: '8px 0' }}>₹{incoming.estimated_fare}</div>
           <div>{incoming.pickup_address} → {incoming.drop_address}</div>
+          {incoming.pickup_note && <div style={{ marginTop: 6, color: '#d1d5db' }}>Pickup note: {incoming.pickup_note}</div>}
           {incoming.customer_name && <div style={{ marginTop: 6, color: '#d1d5db' }}>Customer: {incoming.customer_name}</div>}
+          {incoming.rider_name && <div style={{ color: '#d1d5db' }}>Rider: {incoming.rider_name} {incoming.rider_phone || ''}</div>}
+          {incoming.passenger_count && <div style={{ color: '#d1d5db' }}>Passengers: {incoming.passenger_count}</div>}
+          {incoming.goods_details && <div style={{ color: '#d1d5db' }}>Goods: {incoming.goods_details}</div>}
+          {incoming.payment_method && <div style={{ color: '#d1d5db' }}>Pay: {String(incoming.payment_method).toUpperCase()}</div>}
+          {incoming.scheduled_at && <div style={{ color: '#d1d5db' }}>Scheduled: {new Date(incoming.scheduled_at).toLocaleString()}</div>}
           <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
             <button className="btn gold" onClick={acceptRide}>Accept booking</button>
             <button className="btn outline" onClick={() => setIncoming(null)}>Skip</button>
@@ -260,10 +278,19 @@ export default function App() {
           <div style={{ fontWeight: 900 }}>Active booking • {activeTrip.status}</div>
           <LiveMap trip={activeTrip} driverLocation={driverLocation} />
           <div>{activeTrip.pickup_address} → {activeTrip.drop_address}</div>
+          {activeTrip.pickup_note && <div style={{ fontSize: 13, color: '#6b7280' }}>Pickup note: {activeTrip.pickup_note}</div>}
           <div style={{ fontSize: 13, color: '#6b7280' }}>
             Customer: {activeTrip.customer_name} {activeTrip.customer_phone}
             {distanceKm != null ? ` • Distance ${distanceKm} km` : ''}
           </div>
+          {activeTrip.rider_name && (
+            <div style={{ fontSize: 13, color: '#6b7280' }}>
+              Rider: {activeTrip.rider_name} {activeTrip.rider_phone || ''}
+            </div>
+          )}
+          {activeTrip.payment_method && (
+            <div style={{ fontSize: 13, color: '#6b7280' }}>Pay: {String(activeTrip.payment_method).toUpperCase()}</div>
+          )}
           {activeTrip.status === 'accepted' && (
             <button className="btn gold" onClick={markArrived}>Mark arrived at pickup</button>
           )}

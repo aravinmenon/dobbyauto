@@ -18,9 +18,10 @@ import {
   Car,
   User,
 } from 'lucide-react';
-import { apiRequest, SOCKET_URL } from './api';
+import { apiRequest, SOCKET_URL, apkDownloadUrl } from './api';
 import { STRINGS } from './i18n';
 import BookingMap from './components/BookingMap';
+import LocationSearch from './components/LocationSearch';
 import { TnRideLogo, VehicleIllustration } from './components/TnRideLogo';
 
 const VEHICLES = [
@@ -32,16 +33,16 @@ const VEHICLES = [
 export default function App() {
   const [lang, setLang] = useState(() => localStorage.getItem('dobby_lang') || 'en');
   const [token, setToken] = useState(() => localStorage.getItem('dobby_cust_token') || '');
-  const [authStep, setAuthStep] = useState('phone'); // phone | otp | profile
+  const [authStep, setAuthStep] = useState(() => (localStorage.getItem('dobby_cust_token') ? 'done' : 'phone')); // phone | otp | profile
   const [navTab, setNavTab] = useState('home'); // home | trips | history | support | profile
   const [bookingStep, setBookingStep] = useState('home'); // home | review
 
-  const [phone, setPhone] = useState('9597072006');
+  const [phone, setPhone] = useState(() => localStorage.getItem('dobby_last_phone') || '');
   const [otpDigits, setOtpDigits] = useState(['', '', '', '']);
   const [demoSmsBanner, setDemoSmsBanner] = useState('');
   const [driverNotifyNote, setDriverNotifyNote] = useState('');
   const otpRefs = [useRef(), useRef(), useRef(), useRef()];
-  const [name, setName] = useState('Aravindhan');
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [user, setUser] = useState(null);
   const [error, setError] = useState('');
@@ -51,6 +52,8 @@ export default function App() {
   const [vehicleType, setVehicleType] = useState('auto');
   const [pickup, setPickup] = useState({ lat: 12.4231, lng: 78.2169, address: 'Kaveripattinam Bus Stand' });
   const [drop, setDrop] = useState({ lat: 12.4292, lng: 78.2175, address: 'Krishnagiri Road Junction' });
+  const [activePlaceField, setActivePlaceField] = useState('pickup');
+  const [mapPickMode, setMapPickMode] = useState(false);
   const [estimate, setEstimate] = useState(null);
   const [activeTrip, setActiveTrip] = useState(null);
   const [completedTrip, setCompletedTrip] = useState(null);
@@ -62,8 +65,20 @@ export default function App() {
 
   const [ratingStars, setRatingStars] = useState(5);
   const [tipAmount, setTipAmount] = useState(0);
-  const [paymentMethod, setPaymentMethod] = useState('upi');
+  const [paymentMethod, setPaymentMethod] = useState('cash');
   const [emergencyContact, setEmergencyContact] = useState('');
+  const [tripType, setTripType] = useState('local');
+  const [rideWhen, setRideWhen] = useState('now');
+  const [scheduledAt, setScheduledAt] = useState('');
+  const [pickupNote, setPickupNote] = useState('');
+  const [bookFor, setBookFor] = useState('myself');
+  const [riderName, setRiderName] = useState('');
+  const [riderPhone, setRiderPhone] = useState('');
+  const [passengerCount, setPassengerCount] = useState(1);
+  const [goodsDetails, setGoodsDetails] = useState('');
+  const [vehicleFares, setVehicleFares] = useState({});
+  const [vehicleEstimates, setVehicleEstimates] = useState({});
+  const [fareLoading, setFareLoading] = useState(false);
 
   const s = STRINGS[lang];
 
@@ -84,8 +99,12 @@ export default function App() {
         apiRequest('/trips/history', { token }),
       ]);
       setUser(meRes.user);
-      setName(meRes.user.name || 'Rider');
-      setEmergencyContact(meRes.user.emergency_contact || '');
+      if (meRes.user.name && meRes.user.name !== 'User' && meRes.user.name !== 'Rider') {
+        setName(meRes.user.name);
+      }
+      if (meRes.user.email) setEmail(meRes.user.email);
+      if (meRes.user.emergency_contact) setEmergencyContact(meRes.user.emergency_contact);
+      if (meRes.needsProfile || meRes.user.needsProfile) setAuthStep('profile');
       setActiveTrip(activeRes.trip);
       activeTripRef.current = activeRes.trip;
       setHistory(histRes.trips || []);
@@ -94,9 +113,10 @@ export default function App() {
         setLiveTrack(null);
       }
     } catch (err) {
-      if (err.message.toLowerCase().includes('token')) {
+      if (err.message.toLowerCase().includes('token') || err.message.toLowerCase().includes('not found')) {
         localStorage.removeItem('dobby_cust_token');
         setToken('');
+        setAuthStep('phone');
       }
     }
   }, [token]);
@@ -106,6 +126,42 @@ export default function App() {
       .then((res) => setLandmarks(res.landmarks || []))
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!token || !pickup.lat || !drop.lat) return undefined;
+    const handle = setTimeout(async () => {
+      setFareLoading(true);
+      const nextFares = {};
+      const nextEstimates = {};
+      await Promise.all(
+        VEHICLES.map(async (vehicle) => {
+          try {
+            const res = await apiRequest('/trips/estimate', {
+              method: 'POST',
+              token,
+              body: {
+                pickupLat: pickup.lat,
+                pickupLng: pickup.lng,
+                dropLat: drop.lat,
+                dropLng: drop.lng,
+                vehicleType: vehicle.id,
+                tripType,
+              },
+            });
+            nextFares[vehicle.id] = res.estimatedFare;
+            nextEstimates[vehicle.id] = res;
+          } catch {
+            nextFares[vehicle.id] = null;
+            nextEstimates[vehicle.id] = null;
+          }
+        })
+      );
+      setVehicleFares(nextFares);
+      setVehicleEstimates(nextEstimates);
+      setFareLoading(false);
+    }, 400);
+    return () => clearTimeout(handle);
+  }, [token, pickup.lat, pickup.lng, drop.lat, drop.lng, tripType]);
 
   useEffect(() => {
     if (!token) return;
@@ -193,30 +249,164 @@ export default function App() {
       const otp = otpDigits.join('');
       const res = await apiRequest('/auth/login', {
         method: 'POST',
-        body: { phone, name, role: 'customer', language: lang, otp },
+        body: { phone, role: 'customer', language: lang, otp },
       });
       localStorage.setItem('dobby_cust_token', res.token);
+      localStorage.setItem('dobby_last_phone', phone);
       setToken(res.token);
       setUser(res.user);
-      setAuthStep('profile');
+      setName(res.user.name && res.user.name !== 'User' ? res.user.name : '');
+      setEmail(res.user.email || '');
+      setEmergencyContact(res.user.emergency_contact || '');
+      setAuthStep(res.needsProfile || res.user?.needsProfile ? 'profile' : 'done');
     } catch (err) {
       setError(err.message);
     }
   }
 
+  function placeFromResult(place) {
+    return {
+      lat: Number(place.lat),
+      lng: Number(place.lng),
+      address: place.address || place.name,
+    };
+  }
+
+  async function resolveTypedPlace(current) {
+    const typed = String(current.address || '').trim();
+    if (typed.length < 2) throw new Error('Enter a pickup and drop location');
+    const res = await apiRequest(`/places/search?q=${encodeURIComponent(typed)}&lang=${lang}`);
+    const match =
+      (res.places || []).find((place) => (place.address || place.name) === typed || place.name === typed) ||
+      res.places?.[0];
+    if (!match) throw new Error('Choose a place from the suggestions');
+    return placeFromResult(match);
+  }
+
+  async function applyMapPlace(lat, lng) {
+    setError('');
+    try {
+      const res = await apiRequest(`/places/reverse?lat=${lat}&lng=${lng}&lang=${lang}`);
+      const next = placeFromResult({ ...res.place, lat, lng });
+      if (activePlaceField === 'drop') setDrop(next);
+      else setPickup(next);
+      setEstimate(null);
+      setMapPickMode(false);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  function useMyLocation() {
+    setError('');
+    if (!navigator.geolocation) {
+      setError('Location is not available on this device');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setActivePlaceField('pickup');
+        applyMapPlace(pos.coords.latitude, pos.coords.longitude);
+      },
+      () => setError('Allow location access to use your current pickup')
+    );
+  }
+
+  async function saveProfile() {
+    setError('');
+    try {
+      if (String(name || '').trim().length < 2) throw new Error('Enter your full name');
+      const res = await apiRequest('/auth/profile', {
+        method: 'PATCH',
+        token,
+        body: {
+          name: name.trim(),
+          email,
+          emergencyContact,
+          home: user?.home_address
+            ? { address: user.home_address, lat: user.home_lat, lng: user.home_lng }
+            : undefined,
+          work: user?.work_address
+            ? { address: user.work_address, lat: user.work_lat, lng: user.work_lng }
+            : undefined,
+        },
+      });
+      setUser(res.user);
+      setAuthStep('done');
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function savePlace(kind) {
+    setError('');
+    try {
+      const place = kind === 'home' ? pickup : drop;
+      const resolved = await resolveTypedPlace(place);
+      const res = await apiRequest('/auth/profile', {
+        method: 'PATCH',
+        token,
+        body: {
+          name: user?.name || name,
+          email: user?.email || email,
+          emergencyContact: user?.emergency_contact || emergencyContact,
+          home:
+            kind === 'home'
+              ? resolved
+              : user?.home_address
+                ? { address: user.home_address, lat: user.home_lat, lng: user.home_lng }
+                : undefined,
+          work:
+            kind === 'work'
+              ? resolved
+              : user?.work_address
+                ? { address: user.work_address, lat: user.work_lat, lng: user.work_lng }
+                : undefined,
+        },
+      });
+      setUser(res.user);
+      setNotice(kind === 'home' ? 'Home saved' : 'Work saved');
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  function applySavedPlace(kind, target) {
+    const address = kind === 'home' ? user?.home_address : user?.work_address;
+    const lat = kind === 'home' ? user?.home_lat : user?.work_lat;
+    const lng = kind === 'home' ? user?.home_lng : user?.work_lng;
+    if (!address || lat == null || lng == null) {
+      setError(kind === 'home' ? 'Save Home first from Profile' : 'Save Work first from Profile');
+      return;
+    }
+    const next = { lat: Number(lat), lng: Number(lng), address };
+    if (target === 'drop') setDrop(next);
+    else setPickup(next);
+    setEstimate(null);
+  }
+
   async function checkEstimateAndReview() {
     setError('');
     try {
+      if (bookFor === 'someone') {
+        if (String(riderName).trim().length < 2) throw new Error('Enter the rider name');
+        if (String(riderPhone).replace(/\D/g, '').length < 10) throw new Error('Enter the rider mobile number');
+      }
+      if (rideWhen === 'later' && !scheduledAt) throw new Error('Choose a schedule time');
+      const nextPickup = await resolveTypedPlace(pickup);
+      const nextDrop = await resolveTypedPlace(drop);
+      setPickup(nextPickup);
+      setDrop(nextDrop);
       const res = await apiRequest('/trips/estimate', {
         method: 'POST',
         token,
         body: {
-          pickupLat: pickup.lat,
-          pickupLng: pickup.lng,
-          dropLat: drop.lat,
-          dropLng: drop.lng,
+          pickupLat: nextPickup.lat,
+          pickupLng: nextPickup.lng,
+          dropLat: nextDrop.lat,
+          dropLng: nextDrop.lng,
           vehicleType,
-          tripType: 'local',
+          tripType,
         },
       });
       setEstimate(res);
@@ -240,8 +430,14 @@ export default function App() {
           dropLng: drop.lng,
           dropAddress: drop.address,
           vehicleType,
-          tripType: 'local',
+          tripType,
           paymentMethod,
+          pickupNote,
+          riderName: bookFor === 'someone' ? riderName : user?.name || name,
+          riderPhone: bookFor === 'someone' ? riderPhone : user?.phone || phone,
+          passengerCount,
+          goodsDetails: vehicleType === 'suv' ? goodsDetails : '',
+          scheduledAt: rideWhen === 'later' && scheduledAt ? new Date(scheduledAt).toISOString() : '',
         },
       });
       setActiveTrip(res.trip);
@@ -372,12 +568,15 @@ export default function App() {
             <button onClick={requestOtp} className="tn-btn-gold">
               {s.getOtp} <ArrowRight size={18} />
             </button>
-
-            <div style={{ textAlign: 'center', color: '#9ca3af', fontSize: 12 }}>or</div>
-
-            <button onClick={requestOtp} className="tn-btn-outline">
-              <span style={{ fontWeight: 900, color: '#ea4335' }}>G</span> {s.continueGoogle}
-            </button>
+            {!window.Capacitor?.isNativePlatform?.() && (
+              <a
+                href={apkDownloadUrl('customer')}
+                className="tn-btn-outline"
+                style={{ textAlign: 'center', textDecoration: 'none', fontWeight: 800 }}
+              >
+                {s.downloadApk}
+              </a>
+            )}
           </div>
         ) : (
           <form onSubmit={verifyOtpAndLogin} style={{ display: 'grid', gap: 16, margin: 'auto 0', textAlign: 'center' }}>
@@ -408,6 +607,9 @@ export default function App() {
               {s.verifyBtn} <ArrowRight size={18} />
             </button>
 
+            <button type="button" onClick={requestOtp} style={{ border: 'none', background: 'transparent', color: '#111827', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}>
+              {s.resendOtp}
+            </button>
             <button type="button" onClick={() => setAuthStep('phone')} style={{ border: 'none', background: 'transparent', color: '#111827', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}>
               {s.changeNumber}
             </button>
@@ -431,6 +633,7 @@ export default function App() {
             <h1 style={{ margin: 0, fontSize: 24, fontWeight: 900 }}>{s.setupTitle}</h1>
             <p style={{ color: '#6b7280', fontSize: 13 }}>{s.setupSub}</p>
           </div>
+          {error && <div style={{ background: '#fee2e2', color: '#991b1b', padding: 10, borderRadius: 12, fontSize: 13 }}>{error}</div>}
           <div className="tn-card" style={{ display: 'grid', gap: 12 }}>
             <label style={{ fontSize: 12, fontWeight: 700 }}>
               {s.fullName}
@@ -440,12 +643,13 @@ export default function App() {
               {s.emailOpt}
               <input className="tn-input" style={{ marginTop: 4 }} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Enter your email" />
             </label>
+            <label style={{ fontSize: 12, fontWeight: 700 }}>
+              {s.emergencyOpt}
+              <input className="tn-input" style={{ marginTop: 4 }} value={emergencyContact} onChange={(e) => setEmergencyContact(e.target.value)} placeholder="10-digit mobile" />
+            </label>
           </div>
-          <button onClick={() => setAuthStep('done')} className="tn-btn-gold">
+          <button onClick={saveProfile} className="tn-btn-gold">
             {s.continueBtn} <ArrowRight size={18} />
-          </button>
-          <button onClick={() => setAuthStep('done')} style={{ border: 'none', background: 'transparent', color: '#6b7280', fontWeight: 600, cursor: 'pointer' }}>
-            {s.skip}
           </button>
         </div>
         <div />
@@ -758,6 +962,12 @@ export default function App() {
               <div className="tn-card" style={{ display: 'grid', gap: 8 }}>
                 <div style={{ fontSize: 12, color: '#16a34a', fontWeight: 700 }}>● {pickup.address}</div>
                 <div style={{ fontSize: 12, color: '#dc2626', fontWeight: 700 }}>● {drop.address}</div>
+                {pickupNote && <div style={{ fontSize: 12, color: '#6b7280' }}>{pickupNote}</div>}
+                <div style={{ fontSize: 12, color: '#6b7280' }}>
+                  {tripType === 'outstation' ? s.outstationTrip : s.localTrip} • {passengerCount} {s.passengers}
+                  {bookFor === 'someone' ? ` • ${riderName} ${riderPhone}` : ''}
+                  {rideWhen === 'later' && scheduledAt ? ` • ${new Date(scheduledAt).toLocaleString()}` : ''}
+                </div>
               </div>
 
               <div className="tn-card" style={{ display: 'grid', gap: 12 }}>
@@ -776,6 +986,21 @@ export default function App() {
                   <div><b>{estimate.durationMin} mins</b><div style={{ color: '#6b7280' }}>Est. Time</div></div>
                   <div><b>{VEHICLES.find((v) => v.id === vehicleType)?.capacity}</b><div style={{ color: '#6b7280' }}>Capacity</div></div>
                 </div>
+                <div style={{ fontSize: 12, color: '#6b7280' }}>
+                  {s.fareBase} ₹{estimate.baseFare} for {estimate.baseKm} km
+                  {estimate.extraKm > 0 ? ` + ${estimate.extraKm} km × ₹${estimate.perKmRate}` : ''}
+                  {estimate.isNight ? ` × ${estimate.nightMultiplier} night` : ''}
+                </div>
+              </div>
+
+              <div className="tn-card" style={{ display: 'grid', gap: 8 }}>
+                <div style={{ fontWeight: 800, fontSize: 13 }}>{s.paymentMethod}</div>
+                {['cash', 'upi'].map((m) => (
+                  <label key={m} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', borderRadius: 10, border: paymentMethod === m ? '1.5px solid #f59e0b' : '1px solid #e5e7eb', background: paymentMethod === m ? '#fffbeb' : '#fff', cursor: 'pointer' }}>
+                    <span style={{ fontWeight: 700, fontSize: 13 }}>{m === 'cash' ? s.cash : s.upi}</span>
+                    <input type="radio" checked={paymentMethod === m} onChange={() => setPaymentMethod(m)} />
+                  </label>
+                ))}
               </div>
 
               <button onClick={bookNow} className="tn-btn-gold">
@@ -791,59 +1016,196 @@ export default function App() {
                 <div style={{ fontSize: 13, color: '#6b7280' }}>{s.whereTo}</div>
               </div>
 
+              <div style={{ display: 'flex', gap: 8 }}>
+                {['now', 'later'].map((when) => (
+                  <button
+                    key={when}
+                    type="button"
+                    className="tn-btn-outline"
+                    onClick={() => setRideWhen(when)}
+                    style={{
+                      flex: 1,
+                      borderColor: rideWhen === when ? '#f59e0b' : undefined,
+                      background: rideWhen === when ? '#fffbeb' : undefined,
+                    }}
+                  >
+                    {when === 'now' ? s.rideNow : s.rideLater}
+                  </button>
+                ))}
+              </div>
+              {rideWhen === 'later' && (
+                <input
+                  className="tn-input"
+                  type="datetime-local"
+                  value={scheduledAt}
+                  onChange={(e) => setScheduledAt(e.target.value)}
+                />
+              )}
+              <div style={{ display: 'flex', gap: 8 }}>
+                {['local', 'outstation'].map((type) => (
+                  <button
+                    key={type}
+                    type="button"
+                    className="tn-btn-outline"
+                    onClick={() => setTripType(type)}
+                    style={{
+                      flex: 1,
+                      borderColor: tripType === type ? '#f59e0b' : undefined,
+                      background: tripType === type ? '#fffbeb' : undefined,
+                    }}
+                  >
+                    {type === 'local' ? s.localTrip : s.outstationTrip}
+                  </button>
+                ))}
+              </div>
+
               <div className="tn-card" style={{ display: 'grid', gap: 10 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#22c55e' }} />
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: 10, color: '#6b7280', fontWeight: 700 }}>{s.pickup}</div>
-                    <select
-                      className="tn-input"
-                      style={{ padding: '6px 8px', marginTop: 2 }}
-                      value={pickup.address}
-                      onChange={(e) => {
-                        const lm = landmarks.find((l) => l.nameEn === e.target.value || l.nameTa === e.target.value);
-                        if (lm) setPickup({ lat: lm.lat, lng: lm.lng, address: lang === 'ta' ? lm.nameTa : lm.nameEn });
-                      }}
-                    >
-                      <option value={pickup.address}>{pickup.address}</option>
-                      {landmarks.map((l) => (
-                        <option key={l.id} value={lang === 'ta' ? l.nameTa : l.nameEn}>
-                          {lang === 'ta' ? l.nameTa : l.nameEn}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <Crosshair size={18} color="#2563eb" />
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+                  <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#22c55e', marginTop: 18 }} />
+                  <LocationSearch
+                    label={s.pickup}
+                    value={pickup.address}
+                    placeholder={s.pickupHint}
+                    lang={lang}
+                    active={activePlaceField === 'pickup'}
+                    onFocusField={() => setActivePlaceField('pickup')}
+                    onChangeText={(address) => {
+                      setPickup((prev) => ({ ...prev, address }));
+                      setEstimate(null);
+                    }}
+                    onSelect={(place) => {
+                      setPickup(placeFromResult(place));
+                      setEstimate(null);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    title={s.useMyLocation}
+                    onClick={useMyLocation}
+                    style={{ border: 'none', background: '#eff6ff', borderRadius: 8, padding: 8, cursor: 'pointer', marginTop: 16 }}
+                  >
+                    <Crosshair size={18} color="#2563eb" />
+                  </button>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <MapPin size={14} color="#ef4444" />
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: 10, color: '#6b7280', fontWeight: 700 }}>{s.drop}</div>
-                    <select
-                      className="tn-input"
-                      style={{ padding: '6px 8px', marginTop: 2 }}
-                      value={drop.address}
-                      onChange={(e) => {
-                        const lm = landmarks.find((l) => l.nameEn === e.target.value || l.nameTa === e.target.value);
-                        if (lm) setDrop({ lat: lm.lat, lng: lm.lng, address: lang === 'ta' ? lm.nameTa : lm.nameEn });
-                      }}
-                    >
-                      <option value={drop.address}>{drop.address}</option>
-                      {landmarks.map((l) => (
-                        <option key={l.id} value={lang === 'ta' ? l.nameTa : l.nameEn}>
-                          {lang === 'ta' ? l.nameTa : l.nameEn}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <button onClick={swapLocations} style={{ border: 'none', background: '#f3f4f6', borderRadius: 8, padding: 6, cursor: 'pointer' }}>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+                  <MapPin size={14} color="#ef4444" style={{ marginTop: 18 }} />
+                  <LocationSearch
+                    label={s.drop}
+                    value={drop.address}
+                    placeholder={s.dropHint}
+                    lang={lang}
+                    active={activePlaceField === 'drop'}
+                    onFocusField={() => setActivePlaceField('drop')}
+                    onChangeText={(address) => {
+                      setDrop((prev) => ({ ...prev, address }));
+                      setEstimate(null);
+                    }}
+                    onSelect={(place) => {
+                      setDrop(placeFromResult(place));
+                      setEstimate(null);
+                    }}
+                  />
+                  <button onClick={swapLocations} style={{ border: 'none', background: '#f3f4f6', borderRadius: 8, padding: 8, cursor: 'pointer', marginTop: 16 }}>
                     <ArrowUpDown size={15} />
                   </button>
                 </div>
               </div>
 
-              <BookingMap pickup={pickup} drop={drop} height={150} />
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="button" className="tn-btn-outline" style={{ flex: 1 }} onClick={() => applySavedPlace('home', 'pickup')}>
+                  {s.savedHome}
+                </button>
+                <button type="button" className="tn-btn-outline" style={{ flex: 1 }} onClick={() => applySavedPlace('work', 'drop')}>
+                  {s.savedWork}
+                </button>
+              </div>
+
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="tn-btn-outline"
+                  onClick={() => {
+                    setMapPickMode((prev) => !prev);
+                  }}
+                >
+                  {s.pickOnMap}
+                </button>
+                <a
+                  className="tn-btn-outline"
+                  style={{ textDecoration: 'none' }}
+                  href={`https://www.google.com/maps/dir/?api=1&origin=${pickup.lat},${pickup.lng}&destination=${drop.lat},${drop.lng}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {s.openGoogleMaps}
+                </a>
+              </div>
+              {mapPickMode && (
+                <div style={{ display: 'grid', gap: 8 }}>
+                  <div style={{ fontSize: 12, color: '#6b7280', fontWeight: 700 }}>{s.tapMapHint}</div>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      type="button"
+                      className="tn-btn-outline"
+                      onClick={() => setActivePlaceField('pickup')}
+                      style={{
+                        flex: 1,
+                        borderColor: activePlaceField === 'pickup' ? '#f59e0b' : undefined,
+                        background: activePlaceField === 'pickup' ? '#fffbeb' : undefined,
+                      }}
+                    >
+                      {s.pickup}
+                    </button>
+                    <button
+                      type="button"
+                      className="tn-btn-outline"
+                      onClick={() => setActivePlaceField('drop')}
+                      style={{
+                        flex: 1,
+                        borderColor: activePlaceField === 'drop' ? '#ef4444' : undefined,
+                        background: activePlaceField === 'drop' ? '#fef2f2' : undefined,
+                      }}
+                    >
+                      {s.drop}
+                    </button>
+                  </div>
+                </div>
+              )}
+              <BookingMap
+                pickup={pickup}
+                drop={drop}
+                height={180}
+                onMapClick={mapPickMode ? applyMapPlace : undefined}
+              />
+
+              <div className="tn-card" style={{ display: 'grid', gap: 10 }}>
+                <label style={{ fontSize: 12, fontWeight: 700 }}>
+                  {s.pickupNote}
+                  <input className="tn-input" style={{ marginTop: 4 }} value={pickupNote} onChange={(e) => setPickupNote(e.target.value)} placeholder={s.pickupNoteHint} />
+                </label>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button type="button" className="tn-btn-outline" style={{ flex: 1, borderColor: bookFor === 'myself' ? '#f59e0b' : undefined }} onClick={() => setBookFor('myself')}>
+                    {s.myself}
+                  </button>
+                  <button type="button" className="tn-btn-outline" style={{ flex: 1, borderColor: bookFor === 'someone' ? '#f59e0b' : undefined }} onClick={() => setBookFor('someone')}>
+                    {s.someoneElse}
+                  </button>
+                </div>
+                {bookFor === 'someone' && (
+                  <>
+                    <input className="tn-input" value={riderName} onChange={(e) => setRiderName(e.target.value)} placeholder={s.riderName} />
+                    <input className="tn-input" value={riderPhone} onChange={(e) => setRiderPhone(e.target.value)} placeholder={s.riderPhone} />
+                  </>
+                )}
+                <label style={{ fontSize: 12, fontWeight: 700 }}>
+                  {s.passengers}
+                  <input className="tn-input" style={{ marginTop: 4 }} type="number" min="1" max="6" value={passengerCount} onChange={(e) => setPassengerCount(Number(e.target.value) || 1)} />
+                </label>
+                {vehicleType === 'suv' && (
+                  <input className="tn-input" value={goodsDetails} onChange={(e) => setGoodsDetails(e.target.value)} placeholder={s.goodsHint} />
+                )}
+              </div>
 
               <div>
                 <div style={{ fontWeight: 800, fontSize: 14, marginBottom: 8 }}>{s.chooseVehicle}</div>
@@ -859,10 +1221,38 @@ export default function App() {
                       )}
                       <VehicleIllustration type={v.id} size={52} />
                       <div style={{ fontWeight: 800, fontSize: 12, marginTop: 4 }}>{v.label}</div>
-                      <div style={{ fontSize: 10, color: '#6b7280' }}>{v.sub}</div>
+                      <div style={{ fontSize: 10, color: '#6b7280' }}>{vehicleFares[v.id] ? `₹${vehicleFares[v.id]}` : v.sub}</div>
                     </button>
                   ))}
                 </div>
+              </div>
+
+              <div className="tn-card" style={{ display: 'grid', gap: 8 }}>
+                <div style={{ fontWeight: 800, fontSize: 14 }}>{s.fareAuto}</div>
+                {fareLoading && <div style={{ fontSize: 12, color: '#6b7280' }}>Calculating km and price...</div>}
+                {vehicleEstimates[vehicleType] && (
+                  <>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <div>
+                        <div style={{ fontSize: 11, color: '#6b7280' }}>{s.fareKm}</div>
+                        <div style={{ fontWeight: 900, fontSize: 20 }}>{vehicleEstimates[vehicleType].distanceKm} km</div>
+                      </div>
+                      <div style={{ textAlign: 'right' }}>
+                        <div style={{ fontSize: 11, color: '#6b7280' }}>{s.farePrice}</div>
+                        <div style={{ fontWeight: 900, fontSize: 20 }}>₹{vehicleEstimates[vehicleType].estimatedFare}</div>
+                      </div>
+                    </div>
+                    <div style={{ fontSize: 12, color: '#6b7280' }}>
+                      {pickup.address} → {drop.address}
+                    </div>
+                    <div style={{ fontSize: 12, color: '#6b7280' }}>
+                      {s.fareBase} ₹{vehicleEstimates[vehicleType].baseFare} / {vehicleEstimates[vehicleType].baseKm} km
+                      {vehicleEstimates[vehicleType].extraKm > 0
+                        ? ` • ${s.fareExtra} ${vehicleEstimates[vehicleType].extraKm} × ₹${vehicleEstimates[vehicleType].perKmRate}`
+                        : ''}
+                    </div>
+                  </>
+                )}
               </div>
 
               <button onClick={checkEstimateAndReview} className="tn-btn-gold">
@@ -926,11 +1316,26 @@ export default function App() {
             <h2 style={{ margin: 0 }}>{user?.name || name}</h2>
             <div style={{ fontSize: 13, color: '#6b7280' }}>+91 {user?.phone || phone}</div>
             <label style={{ fontSize: 12, fontWeight: 700 }}>
+              {s.fullName}
+              <input className="tn-input" style={{ marginTop: 4 }} value={name} onChange={(e) => setName(e.target.value)} />
+            </label>
+            <label style={{ fontSize: 12, fontWeight: 700 }}>
+              {s.emailOpt}
+              <input className="tn-input" style={{ marginTop: 4 }} value={email} onChange={(e) => setEmail(e.target.value)} />
+            </label>
+            <label style={{ fontSize: 12, fontWeight: 700 }}>
               Emergency Contact
               <input className="tn-input" style={{ marginTop: 4 }} value={emergencyContact} onChange={(e) => setEmergencyContact(e.target.value)} />
             </label>
-            <button onClick={() => apiRequest('/auth/emergency-contact', { method: 'PATCH', token, body: { emergencyContact } }).then(() => setNotice('Saved!'))} className="tn-btn-gold">
-              Save Contact
+            <div style={{ fontSize: 12, color: '#6b7280' }}>
+              {s.savedHome}: {user?.home_address || 'Not saved'}
+              <br />
+              {s.savedWork}: {user?.work_address || 'Not saved'}
+            </div>
+            <button onClick={() => savePlace('home')} className="tn-btn-outline">{s.saveHome}</button>
+            <button onClick={() => savePlace('work')} className="tn-btn-outline">{s.saveWork}</button>
+            <button onClick={saveProfile} className="tn-btn-gold">
+              Save Profile
             </button>
             <button onClick={handleLogout} className="tn-btn-outline" style={{ color: '#dc2626', borderColor: '#fecaca' }}>
               <LogOut size={16} /> Logout

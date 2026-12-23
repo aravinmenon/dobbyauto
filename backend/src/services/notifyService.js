@@ -626,15 +626,22 @@ async function notifyPhone(phone, text, opts = {}) {
 }
 
 function rideRequestText(trip) {
+  const extras = [
+    trip.payment_method ? String(trip.payment_method).toUpperCase() : null,
+    trip.pickup_note ? `Note: ${trip.pickup_note}` : null,
+    trip.rider_name ? `Rider: ${trip.rider_name}` : null,
+  ].filter(Boolean);
   return (
     `TN Ride: New ${String(trip.vehicle_type || 'auto').toUpperCase()} booking. ` +
     `Pickup: ${trip.pickup_address}. Drop: ${trip.drop_address}. ` +
-    `Fare Rs.${trip.estimated_fare}. Open the driver app to accept.`
+    `Fare Rs.${trip.estimated_fare}.` +
+    (extras.length ? ` ${extras.join('. ')}. ` : ' ') +
+    `Open the driver app to accept.`
   );
 }
 
 function rideBookedText(trip) {
-  return `TN Ride: Booking ${trip.id} created. Pickup: ${trip.pickup_address}. Drop: ${trip.drop_address}. Fare Rs.${trip.estimated_fare}.`;
+  return `TN Ride: Booking ${trip.id} created. Pickup: ${trip.pickup_address}. Drop: ${trip.drop_address}. Fare Rs.${trip.estimated_fare}. Pay by ${String(trip.payment_method || 'cash').toUpperCase()}.`;
 }
 
 function rideAcceptedCustomerText(trip, driver, otp) {

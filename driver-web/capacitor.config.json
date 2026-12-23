@@ -1,0 +1,8 @@
+{
+  "appId": "com.tnride.driver",
+  "appName": "TN Ride Driver",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}

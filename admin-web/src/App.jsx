@@ -30,6 +30,8 @@ export default function App() {
   const [summary, setSummary] = useState(null);
   const [drivers, setDrivers] = useState([]);
   const [fares, setFares] = useState([]);
+  const [customers, setCustomers] = useState([]);
+  const [landmarks, setLandmarks] = useState([]);
   const [liveTrips, setLiveTrips] = useState([]);
   const [sosAlerts, setSosAlerts] = useState([]);
   const [complaints, setComplaints] = useState([]);
@@ -44,17 +46,21 @@ export default function App() {
   const loadAll = useCallback(async () => {
     if (!token) return;
     try {
-      const [sumRes, drvRes, fareRes, tripRes, sosRes, compRes] = await Promise.all([
+      const [sumRes, drvRes, fareRes, tripRes, sosRes, compRes, custRes, lmRes] = await Promise.all([
         apiRequest('/admin/reports/summary', { token }),
         apiRequest('/admin/drivers', { token }),
         apiRequest('/admin/fares', { token }),
         apiRequest('/admin/trips/live', { token }),
         apiRequest('/admin/sos', { token }),
         apiRequest('/admin/complaints', { token }),
+        apiRequest('/admin/customers', { token }),
+        apiRequest('/landmarks'),
       ]);
       setSummary(sumRes.summary);
       setDrivers(drvRes.drivers);
       setFares(fareRes.fares);
+      setCustomers(custRes.customers || []);
+      setLandmarks(lmRes.landmarks || []);
       setLiveTrips(tripRes.trips);
       setSosAlerts(sosRes.alerts);
       setComplaints(compRes.complaints);
@@ -434,7 +440,7 @@ export default function App() {
                       <th>Customer</th>
                       <th>Pickup → Drop</th>
                       <th>Driver</th>
-                      <th>Fare / OTP</th>
+                      <th>Km / Fare</th>
                       <th>Status</th>
                     </tr>
                   </thead>
@@ -444,7 +450,7 @@ export default function App() {
                         <td>{t.customer_name}<br /><span style={{ color: '#64748b', fontSize: 12 }}>{t.customer_phone}</span></td>
                         <td>{t.pickup_address} → {t.drop_address}</td>
                         <td>{t.driver_name || 'Searching...'}<br /><span style={{ color: '#64748b', fontSize: 12 }}>{t.vehicle_number || ''}</span></td>
-                        <td>₹{t.estimated_fare}<br /><span style={{ color: '#64748b', fontSize: 12 }}>OTP hashed</span></td>
+                        <td>{t.estimated_km} km · ₹{t.estimated_fare}<br /><span style={{ color: '#64748b', fontSize: 12 }}>OTP hashed</span></td>
                         <td><span className={`badge badge-${t.status}`}>{t.status}</span></td>
                       </tr>
                     ))}
@@ -457,6 +463,13 @@ export default function App() {
 
         {tab === 'fares' && (
           <div style={{ display: 'grid', gap: 14 }}>
+            <div className="card">
+              <h3 style={{ marginTop: 0 }}>Km based fare formula</h3>
+              <p style={{ margin: 0, color: '#475569', fontSize: 13 }}>
+                Price = base fare + extra km × per km rate. Extra km starts after the included base km. Night rides from 10pm to 5am use the night multiplier.
+              </p>
+            </div>
+            <TripFareCalculator token={token} customers={customers} landmarks={landmarks} />
             {fares.map((f) => (
               <FareCard key={f.id} fare={f} onSave={saveFare} />
             ))}
@@ -503,8 +516,145 @@ export default function App() {
   );
 }
 
+function previewKmFare(form, km, night = false) {
+  const extraKm = Math.max(0, Number(km) - Number(form.base_km));
+  let fare = Number(form.base_fare) + extraKm * Number(form.per_km_rate);
+  if (night) fare *= Number(form.night_multiplier || 1);
+  return {
+    extraKm: Number(extraKm.toFixed(2)),
+    estimatedFare: Math.round(fare),
+  };
+}
+
+function TripFareCalculator({ token, customers, landmarks }) {
+  const [customerId, setCustomerId] = useState('');
+  const [pickupId, setPickupId] = useState('bus_stand');
+  const [dropId, setDropId] = useState('pennagaram_road');
+  const [vehicleType, setVehicleType] = useState('auto');
+  const [tripType, setTripType] = useState('local');
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const pickup = landmarks.find((lm) => lm.id === pickupId) || landmarks[0];
+  const drop = landmarks.find((lm) => lm.id === dropId) || landmarks[1] || landmarks[0];
+
+  useEffect(() => {
+    if (!token || !pickup || !drop) return undefined;
+    const handle = setTimeout(async () => {
+      setLoading(true);
+      setError('');
+      try {
+        const res = await apiRequest('/admin/estimate', {
+          method: 'POST',
+          token,
+          body: {
+            pickupLat: pickup.lat,
+            pickupLng: pickup.lng,
+            dropLat: drop.lat,
+            dropLng: drop.lng,
+            vehicleType,
+            tripType,
+            customerId: customerId || undefined,
+          },
+        });
+        setResult(res);
+      } catch (err) {
+        setResult(null);
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    }, 250);
+    return () => clearTimeout(handle);
+  }, [token, pickup?.lat, pickup?.lng, drop?.lat, drop?.lng, vehicleType, tripType, customerId]);
+
+  return (
+    <div className="card">
+      <h3 style={{ marginTop: 0 }}>Customer trip km and price</h3>
+      <p style={{ marginTop: 0, color: '#64748b', fontSize: 13 }}>
+        Select the customer, starting point, and dropping point. Km and price are calculated online from those locations.
+      </p>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+        <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
+          Customer
+          <select value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
+            <option value="">Any customer</option>
+            {customers.map((c) => (
+              <option key={c.id} value={c.id}>{c.name} · {c.phone}</option>
+            ))}
+          </select>
+        </label>
+        <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
+          Starting point
+          <select value={pickup?.id || ''} onChange={(e) => setPickupId(e.target.value)}>
+            {landmarks.map((lm) => (
+              <option key={lm.id} value={lm.id}>{lm.nameEn}</option>
+            ))}
+          </select>
+        </label>
+        <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
+          Dropping point
+          <select value={drop?.id || ''} onChange={(e) => setDropId(e.target.value)}>
+            {landmarks.map((lm) => (
+              <option key={`drop-${lm.id}`} value={lm.id}>{lm.nameEn}</option>
+            ))}
+          </select>
+        </label>
+        <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
+          Vehicle
+          <select value={vehicleType} onChange={(e) => setVehicleType(e.target.value)}>
+            <option value="auto">Auto</option>
+            <option value="mini">Car</option>
+            <option value="suv">Goods vehicle</option>
+          </select>
+        </label>
+        <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
+          Trip type
+          <select value={tripType} onChange={(e) => setTripType(e.target.value)}>
+            <option value="local">Local</option>
+            <option value="outstation">Outstation</option>
+          </select>
+        </label>
+      </div>
+      {loading && <div style={{ marginTop: 12, color: '#64748b', fontSize: 13 }}>Calculating km and price...</div>}
+      {error && <div style={{ marginTop: 12, color: '#991b1b', fontSize: 13 }}>{error}</div>}
+      {result && (
+        <div style={{ marginTop: 14, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
+          <div style={{ background: '#f8fafc', borderRadius: 10, padding: 12 }}>
+            <div style={{ fontSize: 12, color: '#64748b' }}>Customer</div>
+            <div style={{ fontWeight: 800 }}>{result.customer?.name || 'Selected trip'}</div>
+          </div>
+          <div style={{ background: '#f8fafc', borderRadius: 10, padding: 12 }}>
+            <div style={{ fontSize: 12, color: '#64748b' }}>Distance</div>
+            <div style={{ fontWeight: 800, fontSize: 20 }}>{result.distanceKm} km</div>
+          </div>
+          <div style={{ background: '#f8fafc', borderRadius: 10, padding: 12 }}>
+            <div style={{ fontSize: 12, color: '#64748b' }}>Price</div>
+            <div style={{ fontWeight: 800, fontSize: 20 }}>₹{result.estimatedFare}</div>
+          </div>
+          <div style={{ background: '#f8fafc', borderRadius: 10, padding: 12, gridColumn: '1 / -1' }}>
+            <div style={{ fontSize: 12, color: '#64748b' }}>
+              {pickup?.nameEn} → {drop?.nameEn}
+            </div>
+            <div style={{ fontSize: 13, marginTop: 4 }}>
+              Base ₹{result.baseFare} for {result.baseKm} km
+              {result.extraKm > 0 ? ` + ${result.extraKm} km × ₹${result.perKmRate}` : ''}
+              {result.isNight ? ` × ${result.nightMultiplier} night` : ''}
+              {' · '}{result.durationMin} min
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function FareCard({ fare, onSave }) {
   const [form, setForm] = useState(fare);
+  const [previewKm, setPreviewKm] = useState('5');
+  const dayPreview = previewKmFare(form, previewKm, false);
+  const nightPreview = previewKmFare(form, previewKm, true);
   return (
     <div className="card">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
@@ -532,6 +682,15 @@ function FareCard({ fare, onSave }) {
           Commission (%)
           <input type="number" step="0.5" value={form.commission_percent} onChange={(e) => setForm({ ...form, commission_percent: e.target.value })} />
         </label>
+        <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
+          Preview km
+          <input type="number" step="0.1" value={previewKm} onChange={(e) => setPreviewKm(e.target.value)} />
+        </label>
+      </div>
+      <div style={{ marginTop: 12, fontSize: 13, color: '#334155' }}>
+        Day price for {previewKm} km: ₹{dayPreview.estimatedFare}
+        {dayPreview.extraKm > 0 ? ` (${dayPreview.extraKm} extra km × ₹${form.per_km_rate})` : ' (within base km)'}
+        {' · '}Night price: ₹{nightPreview.estimatedFare}
       </div>
     </div>
   );

@@ -11,6 +11,8 @@ const tripRoutes = require('./routes/trips');
 const driverRoutes = require('./routes/driver');
 const adminRoutes = require('./routes/admin');
 const notifyRoutes = require('./routes/notify');
+const placesRoutes = require('./routes/places');
+const { LANDMARKS } = require('./config/landmarks');
 const { providerStatus } = require('./services/notifyService');
 
 const app = express();
@@ -57,24 +59,58 @@ app.use('/api/v1/notify', notifyRoutes);
 app.get('/api/v1/landmarks', (_req, res) => {
   res.json({
     city: 'Kaveripattinam',
-    landmarks: [
-      { id: 'bus_stand', nameEn: 'Kaveripattinam Bus Stand', nameTa: 'காவேரிப்பட்டினம் பேருந்து நிலையம்', lat: 12.4231, lng: 78.2169 },
-      { id: 'daily_market', nameEn: 'Kaveripattinam Daily Market', nameTa: 'தினசரி சந்தை (மார்க்கெட்)', lat: 12.4258, lng: 78.2194 },
-      { id: 'krishnagiri_road', nameEn: 'Krishnagiri Road Junction', nameTa: 'கிருஷ்ணகிரி சாலை சந்திப்பு', lat: 12.4292, lng: 78.2175 },
-      { id: 'govt_hospital', nameEn: 'Government Hospital', nameTa: 'அரசு மருத்துவமனை', lat: 12.4214, lng: 78.2138 },
-      { id: 'palacode_road', nameEn: 'Palacode Road / Oldpet', nameTa: 'பாலக்கோடு சாலை / ஓல்டுபேட்டை', lat: 12.4198, lng: 78.2112 },
-      { id: 'pennagaram_road', nameEn: 'Pennagaram Road', nameTa: 'பென்னாகரம் சாலை', lat: 12.4185, lng: 78.2218 },
-      { id: 'weekly_shandy', nameEn: 'Weekly Shandy Ground', nameTa: 'வாரச் சந்தை திடல்', lat: 12.4275, lng: 78.2231 },
-    ],
+    landmarks: LANDMARKS,
   });
 });
 
+app.use('/api/v1/places', placesRoutes);
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/trips', tripRoutes);
 app.use('/api/v1/driver', driverRoutes);
 app.use('/api/v1/admin', adminRoutes);
 
 const repoRoot = path.join(__dirname, '..', '..');
+const apkFiles = {
+  'tnride-customer-0.1.2.apk': 'TN Ride Customer 0.1.2',
+  'tnride-driver-0.2.0.apk': 'TN Ride Driver 0.2.0',
+};
+
+app.get('/download', (_req, res) => {
+  res.type('html').send(`<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Download TN Ride APK</title>
+    <style>
+      body { font-family: Inter, system-ui, sans-serif; background: #fffbeb; margin: 0; padding: 24px; color: #111827; }
+      .card { max-width: 420px; margin: 40px auto; background: #fff; border-radius: 16px; padding: 20px; box-shadow: 0 10px 30px rgba(15,23,42,.08); display: grid; gap: 12px; }
+      a { display: block; text-align: center; text-decoration: none; font-weight: 800; padding: 13px 16px; border-radius: 999px; }
+      .gold { background: linear-gradient(135deg, #facc15, #f59e0b); color: #111827; }
+      .dark { background: #111827; color: #facc15; }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1 style="margin:0">Download TN Ride apps</h1>
+      <p style="margin:0;color:#6b7280">Install the customer app or the driver app on Android.</p>
+      <a class="gold" href="/downloads/tnride-customer-0.1.2.apk">Download Customer APK 0.1.2</a>
+      <a class="dark" href="/downloads/tnride-driver-0.2.0.apk">Download Driver APK 0.2.0</a>
+    </div>
+  </body>
+</html>`);
+});
+
+app.get('/downloads/:file', (req, res) => {
+  const file = path.basename(req.params.file);
+  if (!apkFiles[file]) return res.status(404).json({ error: 'APK not found' });
+  const fullPath = path.join(repoRoot, 'releases', file);
+  if (!fs.existsSync(fullPath)) return res.status(404).json({ error: 'APK is not available yet' });
+  res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+  res.setHeader('Content-Disposition', `attachment; filename="${file}"`);
+  return res.sendFile(fullPath);
+});
+
 const customerDist = path.join(repoRoot, 'customer-web', 'dist');
 const driverDist = path.join(repoRoot, 'driver-web', 'dist');
 const adminDist = path.join(repoRoot, 'admin-web', 'dist');
@@ -94,7 +130,7 @@ if (fs.existsSync(path.join(adminDist, 'index.html'))) {
 if (fs.existsSync(path.join(customerDist, 'index.html'))) {
   app.use(express.static(customerDist));
   app.get('*', (req, res, next) => {
-    if (req.path.startsWith('/api') || req.path.startsWith('/notify') || req.path === '/health') {
+    if (req.path.startsWith('/api') || req.path.startsWith('/notify') || req.path.startsWith('/downloads') || req.path === '/download' || req.path === '/health') {
       return next();
     }
     return res.sendFile(path.join(customerDist, 'index.html'));

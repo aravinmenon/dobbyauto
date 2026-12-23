@@ -92,6 +92,33 @@ function signToken(user) {
   );
 }
 
+function needsProfile(user) {
+  if (!user || user.role !== 'customer') return false;
+  if (user.profile_completed) return false;
+  const name = String(user.name || '').trim();
+  return !name || name === 'User' || name === 'Rider';
+}
+
+function publicUser(user) {
+  return {
+    id: user.id,
+    name: user.name,
+    phone: user.phone,
+    email: user.email,
+    role: user.role,
+    language: user.language,
+    emergency_contact: user.emergency_contact,
+    profile_completed: Boolean(user.profile_completed) || !needsProfile(user),
+    home_address: user.home_address || null,
+    home_lat: user.home_lat == null ? null : Number(user.home_lat),
+    home_lng: user.home_lng == null ? null : Number(user.home_lng),
+    work_address: user.work_address || null,
+    work_lat: user.work_lat == null ? null : Number(user.work_lat),
+    work_lng: user.work_lng == null ? null : Number(user.work_lng),
+    needsProfile: needsProfile(user),
+  };
+}
+
 async function verifyGoogleToken(idToken) {
   if (!env.googleClientId || !idToken) return null;
   const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
@@ -152,15 +179,8 @@ router.post('/login', async (req, res, next) => {
     const token = signToken(user);
     return res.json({
       token,
-      user: {
-        id: user.id,
-        name: user.name,
-        phone: user.phone,
-        email: user.email,
-        role: user.role,
-        language: user.language,
-        emergency_contact: user.emergency_contact,
-      },
+      user: publicUser(user),
+      needsProfile: needsProfile(user),
     });
   } catch (err) {
     return next(err);
@@ -244,12 +264,11 @@ router.post('/admin-login', async (req, res, next) => {
 router.get('/me', requireAuth, async (req, res, next) => {
   try {
     const { rows } = await db.query(
-      `SELECT id, name, phone, email, role, language, emergency_contact, created_at
-       FROM users WHERE id = $1`,
+      `SELECT * FROM users WHERE id = $1`,
       [req.user.id]
     );
     if (!rows[0]) return res.status(404).json({ error: 'User not found' });
-    return res.json({ user: rows[0] });
+    return res.json({ user: publicUser(rows[0]), needsProfile: needsProfile(rows[0]) });
   } catch (err) {
     return next(err);
   }
@@ -274,6 +293,62 @@ router.patch('/fcm-token', requireAuth, async (req, res, next) => {
 
     await db.query('UPDATE users SET fcm_token = $1 WHERE id = $2', [parsed.data.fcmToken, req.user.id]);
     return res.json({ ok: true });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.patch('/profile', requireAuth, async (req, res, next) => {
+  try {
+    const placeSchema = z
+      .object({
+        address: z.string().min(2).max(250),
+        lat: z.number().min(-90).max(90),
+        lng: z.number().min(-180).max(180),
+      })
+      .nullable()
+      .optional();
+    const parsed = z
+      .object({
+        name: z.string().min(2).max(100),
+        email: z.string().email().max(150).optional().or(z.literal('')),
+        emergencyContact: z.string().max(15).optional().or(z.literal('')),
+        home: placeSchema,
+        work: placeSchema,
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Enter your name to create the account' });
+    }
+
+    const emergency = String(parsed.data.emergencyContact || '').replace(/\D/g, '').slice(-10);
+    if (parsed.data.emergencyContact && emergency.length !== 10) {
+      return res.status(400).json({ error: 'Enter a valid 10-digit emergency contact' });
+    }
+
+    const home = parsed.data.home || null;
+    const work = parsed.data.work || null;
+    const { rows } = await db.query(
+      `UPDATE users SET name = $1, email = $2, emergency_contact = $3, profile_completed = TRUE,
+              home_address = $4, home_lat = $5, home_lng = $6,
+              work_address = $7, work_lat = $8, work_lng = $9
+       WHERE id = $10
+       RETURNING *`,
+      [
+        parsed.data.name.trim(),
+        parsed.data.email ? parsed.data.email.trim() : null,
+        emergency || null,
+        home?.address || null,
+        home?.lat ?? null,
+        home?.lng ?? null,
+        work?.address || null,
+        work?.lat ?? null,
+        work?.lng ?? null,
+        req.user.id,
+      ]
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'User not found' });
+    return res.json({ user: publicUser(rows[0]), needsProfile: false });
   } catch (err) {
     return next(err);
   }

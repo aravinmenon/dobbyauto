@@ -4,6 +4,13 @@ build/
 .env
 .env.*
 !.env.example
+!.env.apk
+**/android/.gradle/
+**/android/app/build/
+**/android/build/
+**/android/local.properties
+**/android/captures/
+**/android/.idea/
 uploads/
 *.log
 .wa-session/

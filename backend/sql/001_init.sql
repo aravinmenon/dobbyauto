@@ -13,6 +13,13 @@ CREATE TABLE IF NOT EXISTS users (
   emergency_contact VARCHAR(20),
   fcm_token TEXT,
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  profile_completed BOOLEAN NOT NULL DEFAULT FALSE,
+  home_address TEXT,
+  home_lat DOUBLE PRECISION,
+  home_lng DOUBLE PRECISION,
+  work_address TEXT,
+  work_lat DOUBLE PRECISION,
+  work_lng DOUBLE PRECISION,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -81,6 +88,12 @@ CREATE TABLE IF NOT EXISTS trips (
   ride_otp_last_sent_at TIMESTAMPTZ,
   payment_method VARCHAR(20) NOT NULL DEFAULT 'cash' CHECK (payment_method IN ('cash', 'upi')),
   payment_status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (payment_status IN ('pending', 'paid')),
+  pickup_note TEXT,
+  rider_name VARCHAR(100),
+  rider_phone VARCHAR(20),
+  passenger_count INTEGER NOT NULL DEFAULT 1,
+  goods_details TEXT,
+  scheduled_at TIMESTAMPTZ,
   status VARCHAR(20) NOT NULL DEFAULT 'requested' CHECK (
     status IN ('requested', 'accepted', 'arrived', 'started', 'completed', 'cancelled')
   ),
