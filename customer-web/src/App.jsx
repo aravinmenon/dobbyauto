@@ -39,8 +39,6 @@ export default function App() {
   const [phone, setPhone] = useState('9597072006');
   const [otpDigits, setOtpDigits] = useState(['', '', '', '']);
   const [demoSmsBanner, setDemoSmsBanner] = useState('');
-  const [otpLinkNote, setOtpLinkNote] = useState('');
-  const [demoOtpHint, setDemoOtpHint] = useState('');
   const [driverNotifyNote, setDriverNotifyNote] = useState('');
   const otpRefs = [useRef(), useRef(), useRef(), useRef()];
   const [name, setName] = useState('Aravindhan');
@@ -173,26 +171,13 @@ export default function App() {
   async function requestOtp() {
     setError('');
     setDemoSmsBanner('');
-    setOtpLinkNote('');
-    setDemoOtpHint('');
     try {
       const res = await apiRequest('/auth/send-otp', {
         method: 'POST',
         body: { phone },
       });
-      const liveBits = [res.liveSms ? 'Live SMS sent' : null, res.liveWhatsApp ? 'Live WhatsApp sent' : null].filter(Boolean);
-      const banners = liveBits.length ? liveBits : [res.demoSmsText, res.demoWhatsAppText].filter(Boolean);
-      if (banners.length) {
-        setDemoSmsBanner(banners.join(' • '));
-      }
-      if (res.demoOtp) setDemoOtpHint(res.demoOtp);
-      if (!res.liveWhatsApp && res.whatsappQrPage) {
-        const qrUrl = `${SOCKET_URL}/notify/whatsapp`;
-        setOtpLinkNote(
-          res.pairingCode
-            ? `Free WhatsApp OTP needs linking. Open ${qrUrl} and enter pairing code ${res.pairingCode} on +91 ${phone}.`
-            : `Free WhatsApp OTP needs linking. Open ${qrUrl} and scan with +91 ${phone}.`
-        );
+      if (res.liveSms || res.liveWhatsApp) {
+        setDemoSmsBanner(`OTP sent to +91 ${phone}`);
       }
       setAuthStep('otp');
     } catch (err) {
@@ -323,8 +308,6 @@ export default function App() {
     setBookingStep('home');
     setOtpDigits(['', '', '', '']);
     setDemoSmsBanner('');
-    setOtpLinkNote('');
-    setDemoOtpHint('');
     setError('');
     setNotice('');
   }
@@ -391,24 +374,6 @@ export default function App() {
               {demoSmsBanner && (
                 <p style={{ marginTop: 10, background: '#ecfdf5', color: '#065f46', padding: 10, borderRadius: 12, fontSize: 13, fontWeight: 700 }}>
                   {demoSmsBanner}
-                </p>
-              )}
-              {otpLinkNote && (
-                <div style={{ marginTop: 8, background: '#fff7ed', color: '#9a3412', padding: 10, borderRadius: 12, fontSize: 12 }}>
-                  <p style={{ margin: 0 }}>{otpLinkNote}</p>
-                  <a
-                    href={`${SOCKET_URL}/notify/whatsapp`}
-                    target="_blank"
-                    rel="noreferrer"
-                    style={{ display: 'inline-block', marginTop: 8, fontWeight: 800, color: '#9a3412' }}
-                  >
-                    Open WhatsApp link page
-                  </a>
-                </div>
-              )}
-              {demoOtpHint && (
-                <p style={{ marginTop: 8, color: '#854d0e', fontSize: 13, fontWeight: 800 }}>
-                  Demo OTP: {demoOtpHint}
                 </p>
               )}
             </div>

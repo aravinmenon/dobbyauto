@@ -110,7 +110,7 @@ export default function App() {
     setError('');
     try {
       const res = await apiRequest('/auth/send-otp', { method: 'POST', body: { phone } });
-      setNote(res.liveWhatsApp ? `OTP sent to +91 ${phone} on WhatsApp` : `Demo OTP ${res.demoOtp || '1234'}`);
+      setNote(res.liveWhatsApp || res.liveSms ? `OTP sent to +91 ${phone}` : `OTP requested for +91 ${phone}`);
     } catch (err) {
       setError(err.message);
     }
