@@ -38,6 +38,8 @@ test('free business ads are public and the watch page can share them', async () 
     const html = await page.text();
     assert.match(html, /Watch TN Ride ads/);
     assert.match(html, /No Boost/);
+    assert.match(html, /Ad preferences/);
+    assert.match(html, /Ad tools/);
     assert.match(html, /facebook.com\/sharer/);
     assert.match(html, /wa.me/);
     assert.match(html, /instagram.com/);

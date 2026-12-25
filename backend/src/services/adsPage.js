@@ -78,7 +78,9 @@ function adsPageHtml() {
         <a class="btn" style="background:#E1306C" target="_blank" rel="noreferrer" href="${escapeHtml(social.instagramUrl || social.create.instagram)}">Instagram</a>
         <a class="btn" style="background:#FF0000" target="_blank" rel="noreferrer" href="${escapeHtml(social.youtubeUrl || social.create.youtube)}">YouTube</a>
       </div>
-      <p>Post these as free Instagram photos on <b>tnride.kaveripattinam</b>. Do not use Instagram Boost or paid ads. Download the PNG, then paste this caption:</p>
+      <p>Post these as free Instagram photos on <b>tnride.kaveripattinam</b>. Download the PNG, then paste this caption:</p>
+      <p>Skip Meta <b>Ad preferences / Ad topics</b>. That screen only controls ads Instagram shows to your personal account.</p>
+      <p>Skip <b>Professional dashboard → Ad tools</b>, <b>Create ad</b>, and <b>Billing &amp; payments</b>. Those are paid ads. Use <b>New post → Post</b> instead.</p>
       <p><b id="share-caption">${escapeHtml(shareText)}</b></p>
       <div class="row">
         ${data.ads.map((ad) => {

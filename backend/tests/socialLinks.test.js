@@ -46,6 +46,8 @@ test('public social links expose Facebook and Instagram and reject unsafe YouTub
     assert.match(html, /instagram.com/);
     assert.match(html, /youtube.com\/create_channel/);
     assert.match(html, /WHATSAPP_TOKEN/);
+    assert.match(html, /Ad preferences/);
+    assert.match(html, /Ad tools/);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

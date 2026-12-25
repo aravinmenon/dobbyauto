@@ -17,7 +17,7 @@ These accounts must be created while you are signed in to Facebook, Instagram, a
 2. The account is already a professional Taxi Service profile
 3. Connect it to the TN Ride Facebook page after that page exists
 4. Set Render Environment `INSTAGRAM_URL=https://www.instagram.com/tnride.kaveripattinam/`
-5. Post the free PNG ads from `/ads` as normal Instagram photos. Do not use Boost or paid Promote.
+5. Post the free PNG ads from `/ads` as normal Instagram photos with **New post → Post**. Skip Ad preferences / Ad topics, Professional dashboard Ad tools, Create ad, and Billing. Those screens do not publish free TN Ride ads.
 
 Instagram is for follow and share. Customer and driver login stay on mobile OTP, Google, and Facebook.
 

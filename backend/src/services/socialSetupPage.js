@@ -75,7 +75,9 @@ function socialSetupPageHtml() {
         <li>Connect it to the TN Ride Facebook page in Meta Business Suite.</li>
         <li>Copy the profile URL, for example <code>https://www.instagram.com/tnride.kaveripattinam</code>.</li>
         <li>Set Render Environment <code>INSTAGRAM_URL=https://www.instagram.com/tnride.kaveripattinam/</code>.</li>
-        <li>Post the free PNG ads from <a href="https://dobbyauto.onrender.com/ads">https://dobbyauto.onrender.com/ads</a> as normal Instagram photos. Boost and paid Promote are not needed.</li>
+        <li>Post the free PNG ads from <a href="https://dobbyauto.onrender.com/ads">https://dobbyauto.onrender.com/ads</a> as normal Instagram photos. Use <b>New post → Post</b>.</li>
+        <li>Skip <b>Ad preferences / Ad topics</b>. That Meta screen only controls ads shown to a personal account.</li>
+        <li>Skip <b>Professional dashboard → Ad tools</b>, <b>Create ad</b>, and <b>Billing &amp; payments</b>. Those are paid ads.</li>
       </ol>
       <p>Instagram is used for follow and share. Rider login stays on mobile OTP, Google, and Facebook.</p>
     </div>
@@ -129,7 +131,7 @@ function socialSetupPageHtml() {
 
     <div class="card">
       <h2>7. Free business ads on other social media</h2>
-      <p>TN Ride shows free in-app ads and a public watch page. Share those ads on WhatsApp, X, Telegram, LinkedIn, Facebook, and Instagram at no cost. Paid Boost is optional and unused.</p>
+      <p>TN Ride shows free in-app ads and a public watch page. Share those ads on WhatsApp, X, Telegram, LinkedIn, Facebook, and Instagram at no cost. Paid Boost, Ad tools, Create ad, and Billing are unused.</p>
       <ol>
         <li>Open <a href="https://dobbyauto.onrender.com/ads">https://dobbyauto.onrender.com/ads</a> and watch the rotating TN Ride ads.</li>
         <li>Use Share this ad to post on Facebook, WhatsApp, X, Telegram, and LinkedIn.</li>
