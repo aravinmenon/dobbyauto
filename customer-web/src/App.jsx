@@ -643,7 +643,7 @@ export default function App() {
         {error && <div style={{ background: '#fee2e2', color: '#991b1b', padding: 10, borderRadius: 12, fontSize: 13 }}>{error}</div>}
 
         {authStep === 'phone' ? (
-          <div style={{ display: 'grid', gap: 14, margin: 'auto 0' }}>
+          <div className="tn-auth-box">
             <div style={{ textAlign: 'center' }}>
               <h1 style={{ margin: 0, fontSize: 28, fontWeight: 900 }}>{s.welcomeTitle}</h1>
               <div style={{ fontSize: 28, fontWeight: 900, color: '#eab308' }}>{s.welcomeBrand}</div>
@@ -674,7 +674,7 @@ export default function App() {
             )}
           </div>
         ) : (
-          <form onSubmit={verifyOtpAndLogin} style={{ display: 'grid', gap: 16, margin: 'auto 0', textAlign: 'center' }}>
+          <form onSubmit={verifyOtpAndLogin} className="tn-auth-box" style={{ textAlign: 'center' }}>
             <div>
               <h1 style={{ margin: 0, fontSize: 26, fontWeight: 900 }}>{s.verifyTitle}</h1>
               <p style={{ color: '#6b7280', fontSize: 13 }}>{s.verifySub} <b>+91 {phone}</b></p>
@@ -723,7 +723,7 @@ export default function App() {
     return (
       <div className="tn-shell" style={{ padding: 20, justifyContent: 'space-between' }}>
         <TnRideLogo />
-        <div style={{ display: 'grid', gap: 14, margin: 'auto 0' }}>
+        <div className="tn-auth-box">
           <div style={{ textAlign: 'center' }}>
             <h1 style={{ margin: 0, fontSize: 24, fontWeight: 900 }}>{s.setupTitle}</h1>
             <p style={{ color: '#6b7280', fontSize: 13 }}>{s.setupSub}</p>
