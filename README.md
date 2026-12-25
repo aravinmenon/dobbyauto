@@ -3,7 +3,8 @@
 Tamil Nadu taxi booking and travel management platform with Customer, Driver, and Admin apps.
 
 Full installation, test accounts, and the ride test flow: [docs/INSTALL.md](docs/INSTALL.md).  
-API reference: [docs/api-documentation.md](docs/api-documentation.md).
+API reference: [docs/api-documentation.md](docs/api-documentation.md).  
+Create Facebook, Instagram, and YouTube: [docs/SOCIAL.md](docs/SOCIAL.md) or http://localhost:4000/setup/social.
 
 ## Local demo
 

@@ -7,6 +7,10 @@ const API_BASE =
 export const SOCKET_URL =
   import.meta.env.VITE_SOCKET_URL || (isLocalHost() ? 'http://localhost:4000' : window.location.origin);
 
+export function setupSocialUrl() {
+  return `${SOCKET_URL}/setup/social`;
+}
+
 export async function apiRequest(path, { method = 'GET', token, body } = {}) {
   const res = await fetch(`${API_BASE}${path}`, {
     method,

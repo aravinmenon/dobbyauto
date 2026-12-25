@@ -207,7 +207,9 @@ async function sendGatewayWhatsApp(phone, text) {
     return { ok: false, provider: 'whatsapp-gateway', live: false, error: 'Free WhatsApp gateway is disabled' };
   }
   if (!isReady()) {
-    await startWhatsAppGateway().catch(() => {});
+    await waitForLinkState(8000);
+  }
+  if (!isReady()) {
     return {
       ok: false,
       provider: 'whatsapp-gateway',

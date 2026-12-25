@@ -15,6 +15,8 @@ const placesRoutes = require('./routes/places');
 const { LANDMARKS } = require('./config/landmarks');
 const { providerStatus } = require('./services/notifyService');
 const catalogService = require('./services/catalogService');
+const { publicSocialLinks } = require('./config/socialLinks');
+const { socialSetupPageHtml } = require('./services/socialSetupPage');
 
 const app = express();
 
@@ -67,10 +69,18 @@ app.get('/api/v1/landmarks', (_req, res) => {
 app.get('/api/v1/public/home-data', async (_req, res, next) => {
   try {
     const data = await catalogService.getHomeData();
-    res.json({ ...data, landmarks: LANDMARKS });
+    res.json({ ...data, landmarks: LANDMARKS, social: publicSocialLinks() });
   } catch (err) {
     next(err);
   }
+});
+
+app.get('/api/v1/public/social', (_req, res) => {
+  res.json(publicSocialLinks());
+});
+
+app.get('/setup/social', (_req, res) => {
+  res.type('html').send(socialSetupPageHtml());
 });
 
 app.use('/api/v1/places', placesRoutes);
@@ -120,6 +130,13 @@ app.get('/download', (_req, res) => {
       <a class="dark" href="/downloads/tnride-driver-0.2.1.apk">Download Driver APK 0.2.1</a>
       <p style="margin:8px 0 0;color:#6b7280;font-size:13px">New: nearby place search, real vehicle photos, live trip OTP, and free invoice send by Email, WhatsApp, or SMS.</p>
       <p style="margin:0;color:#6b7280;font-size:12px">Backup: <a href="https://github.com/aravinmenon/dobbyauto/raw/main/releases/tnride-customer-0.1.3.apk" style="display:inline;padding:0;background:none;color:#b45309">Customer APK on GitHub</a> · <a href="https://github.com/aravinmenon/dobbyauto/raw/main/releases/tnride-driver-0.2.1.apk" style="display:inline;padding:0;background:none;color:#b45309">Driver APK on GitHub</a></p>
+      <p style="margin:8px 0 0;font-weight:800">Follow TN Ride</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
+        <a href="${publicSocialLinks().facebookPageUrl || '/setup/social'}" style="background:#1877F2;color:#fff">${publicSocialLinks().facebookPageReady ? 'Facebook' : 'Create Facebook'}</a>
+        <a href="${publicSocialLinks().instagramUrl || '/setup/social'}" style="background:#E1306C;color:#fff">${publicSocialLinks().instagramReady ? 'Instagram' : 'Create Instagram'}</a>
+        <a href="${publicSocialLinks().youtubeUrl || '/setup/social'}" style="background:#FF0000;color:#fff">${publicSocialLinks().youtubeReady ? 'YouTube' : 'Create YouTube'}</a>
+      </div>
+      <p style="margin:0;font-size:12px"><a href="/setup/social" style="display:inline;padding:0;background:none;color:#b45309">How to create Facebook, Instagram, and YouTube</a></p>
     </div>
   </body>
 </html>`);
@@ -156,7 +173,7 @@ if (fs.existsSync(path.join(adminDist, 'index.html'))) {
 if (fs.existsSync(path.join(customerDist, 'index.html'))) {
   app.use(express.static(customerDist));
   app.get('*', (req, res, next) => {
-    if (req.path.startsWith('/api') || req.path.startsWith('/notify') || req.path.startsWith('/downloads') || req.path === '/download' || req.path === '/health') {
+    if (req.path.startsWith('/api') || req.path.startsWith('/notify') || req.path.startsWith('/setup') || req.path.startsWith('/downloads') || req.path === '/download' || req.path === '/health') {
       return next();
     }
     return res.sendFile(path.join(customerDist, 'index.html'));

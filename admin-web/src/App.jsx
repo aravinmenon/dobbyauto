@@ -22,7 +22,7 @@ import {
   Settings,
   CreditCard,
 } from 'lucide-react';
-import { apiRequest, SOCKET_URL } from './api';
+import { apiRequest, SOCKET_URL, setupSocialUrl } from './api';
 import LiveMap from './components/LiveMap';
 
 export default function App() {
@@ -1034,6 +1034,13 @@ export default function App() {
             <div>Maps: {settings?.maps || 'osm'} (Google key stays in environment variables)</div>
             <div>Support: {settings?.supportPhone || '112'}</div>
             <div>Session: JWT, 7 days. Role: admin.</div>
+            <div style={{ marginTop: 8, fontWeight: 800 }}>Facebook, Instagram, YouTube</div>
+            <div>Facebook page: {settings?.social?.facebookPageUrl || 'Not created yet'}</div>
+            <div>Instagram: {settings?.social?.instagramUrl || 'Not created yet'}</div>
+            <div>YouTube: {settings?.social?.youtubeUrl || 'Not created yet'}</div>
+            <div>Facebook login: {settings?.social?.facebookLoginEnabled ? 'App ID saved' : 'Create Meta app and add FACEBOOK_APP_ID'}</div>
+            <div>WhatsApp Cloud: {settings?.social?.whatsappCloudReady ? 'Token saved' : 'Create token in Meta API Setup'}</div>
+            <a href={setupSocialUrl()} target="_blank" rel="noreferrer">How to create Facebook, Instagram, and YouTube</a>
           </div>
         )}
       </main>

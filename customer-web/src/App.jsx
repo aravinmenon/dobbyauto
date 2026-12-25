@@ -23,11 +23,12 @@ import {
   Car,
   User,
 } from 'lucide-react';
-import { apiRequest, SOCKET_URL, apkDownloadUrl } from './api';
+import { apiRequest, SOCKET_URL, apkDownloadUrl, setupSocialUrl } from './api';
 import { STRINGS } from './i18n';
 import BookingMap from './components/BookingMap';
 import LocationSearch from './components/LocationSearch';
 import { TnRideLogo, VehicleIllustration } from './components/TnRideLogo';
+import { SocialLinks, shareRideToSocial, shareRideOnFacebook, copyRideForInstagram } from './components/SocialLinks';
 
 const VEHICLES = [
   { id: 'auto', label: 'Auto', sub: '₹40+', capacity: '3 Seater' },
@@ -99,7 +100,19 @@ export default function App() {
   const [fareLoading, setFareLoading] = useState(false);
 
   const [showSplash, setShowSplash] = useState(true);
-  const [socialConfig, setSocialConfig] = useState({ googleClientId: null, facebookAppId: null, googleEnabled: false, facebookEnabled: false, demoSocialLogin: true });
+  const [socialConfig, setSocialConfig] = useState({
+    googleClientId: null,
+    facebookAppId: null,
+    googleEnabled: false,
+    facebookEnabled: false,
+    demoSocialLogin: true,
+    facebookPageUrl: null,
+    instagramUrl: null,
+    youtubeUrl: null,
+    facebookPageReady: false,
+    instagramReady: false,
+    youtubeReady: false,
+  });
   const [socialPrompt, setSocialPrompt] = useState(null);
   const [homeData, setHomeData] = useState({ cities: [], travelPackages: [], banners: [], coupons: [] });
   const [couponCode, setCouponCode] = useState('');
@@ -927,6 +940,7 @@ export default function App() {
                 {s.downloadApk}
               </a>
             )}
+            <SocialLinks social={socialConfig} setupUrl={setupSocialUrl()} title={s.followTnRide} howTo={s.howToSocial} />
           </div>
         ) : (
           <form onSubmit={verifyOtpAndLogin} className="tn-auth-box" style={{ textAlign: 'center' }}>
@@ -1325,8 +1339,29 @@ export default function App() {
                   <a href={`tel:${activeTrip.driver_phone}`} className="tn-btn-gold" style={{ textDecoration: 'none', flex: 1 }}>
                     <Phone size={16} /> {s.callDriver}
                   </a>
-                  <button onClick={() => navigator.share?.({ title: 'TN Ride', text: `Tracking my ride ${activeTrip.vehicle_number}` }).catch(() => {})} className="tn-btn-outline" style={{ flex: 1 }}>
+                  <button onClick={() => shareRideToSocial(activeTrip)} className="tn-btn-outline" style={{ flex: 1 }}>
                     <Share2 size={16} /> {s.shareRide}
+                  </button>
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="tn-btn-outline"
+                    style={{ flex: 1, background: '#1877F2', color: '#fff', borderColor: '#1877F2' }}
+                    onClick={() => shareRideOnFacebook(activeTrip)}
+                  >
+                    Facebook
+                  </button>
+                  <button
+                    type="button"
+                    className="tn-btn-outline"
+                    style={{ flex: 1, background: '#E1306C', color: '#fff', borderColor: '#E1306C' }}
+                    onClick={async () => {
+                      await copyRideForInstagram(activeTrip);
+                      setNotice(s.instagramCopied);
+                    }}
+                  >
+                    Instagram
                   </button>
                 </div>
               </div>
@@ -1905,6 +1940,7 @@ export default function App() {
             <h2 style={{ margin: 0 }}>24x7 TN Ride Support</h2>
             <p style={{ margin: 0, fontSize: 13, color: '#6b7280' }}>Kaveripattinam & Krishnagiri District Operations</p>
             <a href="tel:112" className="tn-btn-gold" style={{ textDecoration: 'none' }}><Phone size={16} /> Emergency Helpline (112)</a>
+            <SocialLinks social={socialConfig} setupUrl={setupSocialUrl()} title={s.followTnRide} howTo={s.howToSocial} />
           </div>
         ) : (
           /* PROFILE */
@@ -2016,6 +2052,7 @@ export default function App() {
               </button>
               <a href="tel:112" className="tn-btn-gold" style={{ textDecoration: 'none' }}><Phone size={16} /> Emergency 112</a>
             </div>
+            <SocialLinks social={socialConfig} setupUrl={setupSocialUrl()} title={s.followTnRide} howTo={s.howToSocial} />
             <button onClick={handleLogout} className="tn-btn-outline" style={{ color: '#dc2626', borderColor: '#fecaca' }}>
               <LogOut size={16} /> Logout
             </button>

@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const env = require('../config/env');
-const { gatewayEnabled, isReady, sendGatewayWhatsApp, getStatus } = require('./whatsappGateway');
+const { gatewayEnabled, isReady, sendGatewayWhatsApp, getStatus, waitForLinkState } = require('./whatsappGateway');
 const { sendEmail, liveEmailEnabled, emailProvider, isValidEmail } = require('./emailService');
 
 function notifyMode() {
@@ -610,11 +610,14 @@ async function sendWhatsApp(phone, text, { otp } = {}) {
   if (gatewayEnabled()) {
     attempts.push(async () => {
       if (!isReady()) {
+        await waitForLinkState(8000);
+      }
+      if (!isReady()) {
         return {
           ok: false,
           provider: 'whatsapp-gateway',
           live: true,
-          error: 'WhatsApp gateway is disabled until it is linked.',
+          error: 'WhatsApp is not linked yet. Open /notify/whatsapp and scan the QR or enter the pairing code.',
         };
       }
       return sendGatewayWhatsApp(to, text);
@@ -733,10 +736,7 @@ function publicNotifyResult(result, { includeLinks = isDemoNotify() } = {}) {
     smsRequestId: result.sms?.requestId,
     smsMessage: result.sms?.providerMessage,
     smsError: result.sms?.ok || result.sms?.skipped ? undefined : result.sms?.error,
-    whatsappError:
-      result.whatsapp?.ok || /not linked|scan the QR|pairing code/i.test(result.whatsapp?.error || '')
-        ? undefined
-        : result.whatsapp?.error,
+    whatsappError: result.whatsapp?.ok ? undefined : result.whatsapp?.error,
     emailError: result.email?.ok || result.email?.skipped ? undefined : result.email?.error,
     ...(includePreview
       ? {

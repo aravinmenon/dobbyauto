@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import L from 'leaflet';
-import { apiRequest, SOCKET_URL, apkDownloadUrl } from './api';
+import { apiRequest, SOCKET_URL, apkDownloadUrl, setupSocialUrl } from './api';
 import { STRINGS } from './i18n';
+import { SocialLinks } from './components/SocialLinks';
 
 function LiveMap({ trip, driverLocation }) {
   const ref = useRef(null);
@@ -54,7 +55,19 @@ export default function App() {
   const [phone, setPhone] = useState('9111111111');
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
-  const [socialConfig, setSocialConfig] = useState({ googleClientId: null, facebookAppId: null, googleEnabled: false, facebookEnabled: false, demoSocialLogin: true });
+  const [socialConfig, setSocialConfig] = useState({
+    googleClientId: null,
+    facebookAppId: null,
+    googleEnabled: false,
+    facebookEnabled: false,
+    demoSocialLogin: true,
+    facebookPageUrl: null,
+    instagramUrl: null,
+    youtubeUrl: null,
+    facebookPageReady: false,
+    instagramReady: false,
+    youtubeReady: false,
+  });
   const [socialPrompt, setSocialPrompt] = useState(null);
   const [token, setToken] = useState(() => localStorage.getItem('dobby_drv_token') || '');
   const [tab, setTab] = useState('home'); // home | requests | trips | earnings | profile
@@ -487,6 +500,8 @@ export default function App() {
                 </button>
               </div>
 
+              <SocialLinks social={socialConfig} setupUrl={setupSocialUrl()} />
+
               {socialPrompt && (
                 <div style={{ display: 'grid', gap: 8, padding: 10, borderRadius: 12, background: '#fffbeb', border: '1px solid #fde68a' }}>
                   <div style={{ fontSize: 12, fontWeight: 800 }}>
@@ -814,6 +829,7 @@ export default function App() {
               ))}
             </div>
 
+            <SocialLinks social={socialConfig} setupUrl={setupSocialUrl()} />
             <a href="tel:112" className="btn outline" style={{ textAlign: 'center', textDecoration: 'none' }}>{s.support} • 112</a>
             <button onClick={logout} className="btn danger">{s.logout}</button>
           </div>

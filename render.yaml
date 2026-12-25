@@ -94,3 +94,9 @@ services:
         sync: false
       - key: FACEBOOK_APP_SECRET
         sync: false
+      - key: FACEBOOK_PAGE_URL
+        sync: false
+      - key: INSTAGRAM_URL
+        sync: false
+      - key: YOUTUBE_URL
+        sync: false

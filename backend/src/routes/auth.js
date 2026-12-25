@@ -5,6 +5,7 @@ const bcrypt = require('bcryptjs');
 const { z } = require('zod');
 const db = require('../config/db');
 const env = require('../config/env');
+const { publicSocialLinks } = require('../config/socialLinks');
 const { requireAuth } = require('../middleware/auth');
 const catalogService = require('../services/catalogService');
 const { notifyPhone, publicNotifyResult, providerStatus } = require('../services/notifyService');
@@ -35,8 +36,11 @@ function requireLiveOtpDelivery() {
 
 function otpDeliveryError(notify) {
   const raw = `${notify.sms?.error || ''} ${notify.whatsapp?.error || ''}`.trim();
+  if (/not linked|scan the QR|pairing code/i.test(notify.whatsapp?.error || '')) {
+    return 'Could not send live OTP. Link free WhatsApp at /notify/whatsapp, then tap Get OTP again. SMS credits and SMTP email also work as backup.';
+  }
   if (/credit is insufficient/i.test(raw) || /100 INR/i.test(raw) || /No enabled device/i.test(raw)) {
-    return 'Could not send live OTP. Add Textplate credits, recharge Fast2SMS with Rs.100, connect an Android SMS phone, or add SMTP email to send a free OTP.';
+    return 'Could not send live OTP. Link free WhatsApp at /notify/whatsapp, add Textplate credits, recharge Fast2SMS with Rs.100, connect an Android SMS phone, or add SMTP email.';
   }
   return raw || 'Live OTP delivery failed. Add SMS, WhatsApp, or SMTP email settings.';
 }
@@ -226,6 +230,7 @@ router.get('/social-config', (_req, res) => {
     googleEnabled: Boolean(env.googleClientId),
     facebookEnabled: Boolean(env.facebookAppId),
     demoSocialLogin: env.demoMode || env.authMode === 'dev',
+    ...publicSocialLinks(),
   });
 });
 

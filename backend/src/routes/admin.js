@@ -10,6 +10,7 @@ const catalogService = require('../services/catalogService');
 const { uploadRoot } = require('../middleware/upload');
 const { sanitizeTrip } = require('../services/tripOtpService');
 const fareService = require('../services/fareService');
+const { publicSocialLinks } = require('../config/socialLinks');
 
 const router = express.Router();
 router.use(requireAuth, requireRole('admin'));
@@ -731,6 +732,7 @@ router.get('/settings', (_req, res) => {
       supportPhone: '112',
       demoMode: env.demoMode,
       maps: env.googleMapsApiKey ? 'google' : 'osm',
+      social: publicSocialLinks(),
     },
   });
 });

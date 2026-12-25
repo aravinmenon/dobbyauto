@@ -20,6 +20,11 @@ export function apkDownloadUrl(kind = 'customer') {
   return `${origin}/downloads/${file}`;
 }
 
+export function setupSocialUrl() {
+  const origin = isNativeApp() ? LIVE_ORIGIN : isLocalHost() ? 'http://localhost:4000' : window.location.origin;
+  return `${origin}/setup/social`;
+}
+
 export async function apiRequest(path, { method = 'GET', token, body } = {}) {
   const res = await fetch(`${API_BASE}${path}`, {
     method,

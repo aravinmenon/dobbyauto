@@ -35,7 +35,13 @@ AUTH_MODE=dev
 NOTIFY_MODE=mock
 JWT_SECRET=replace_with_a_long_random_secret_at_least_32_chars
 GOOGLE_MAPS_API_KEY=
+FACEBOOK_APP_ID=
+FACEBOOK_PAGE_URL=
+INSTAGRAM_URL=
+YOUTUBE_URL=
 ```
+
+Create the TN Ride Facebook page, Instagram profile, and YouTube channel from http://localhost:4000/setup/social, then paste the live URLs into `backend/.env`.
 
 `DEMO_MODE=true` runs without PostgreSQL and seeds Tamil Nadu cities, fares, coupons, packages, customers, drivers, and sample bookings.
 
