@@ -98,6 +98,8 @@ export default function App() {
   const [fareLoading, setFareLoading] = useState(false);
 
   const [showSplash, setShowSplash] = useState(true);
+  const [socialConfig, setSocialConfig] = useState({ googleClientId: null, facebookAppId: null, googleEnabled: false, facebookEnabled: false, demoSocialLogin: true });
+  const [socialPrompt, setSocialPrompt] = useState(null);
   const [homeData, setHomeData] = useState({ cities: [], travelPackages: [], banners: [], coupons: [] });
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState(null);
@@ -166,6 +168,9 @@ export default function App() {
       .catch(() => {});
     apiRequest('/public/home-data')
       .then((res) => setHomeData(res))
+      .catch(() => {});
+    apiRequest('/auth/social-config')
+      .then((res) => setSocialConfig(res))
       .catch(() => {});
   }, []);
 
@@ -309,6 +314,85 @@ export default function App() {
     } catch (err) {
       setError(err.message);
     }
+  }
+
+  async function completeSocialAuth(payload) {
+    setError('');
+    try {
+      const res = await apiRequest('/auth/social', {
+        method: 'POST',
+        body: { ...payload, role: 'customer', language: lang },
+      });
+      localStorage.setItem('dobby_cust_token', res.token);
+      if (res.user?.phone) localStorage.setItem('dobby_last_phone', res.user.phone);
+      setToken(res.token);
+      setUser(res.user);
+      setName(res.user.name && res.user.name !== 'User' ? res.user.name : '');
+      setEmail(res.user.email || '');
+      setEmergencyContact(res.user.emergency_contact || '');
+      setSocialPrompt(null);
+      setAuthStep(res.needsProfile || res.user?.needsProfile ? 'profile' : 'done');
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function handleGoogleLogin() {
+    setError('');
+    if (socialConfig.googleEnabled && socialConfig.googleClientId) {
+      const startGsi = () => {
+        window.google.accounts.id.initialize({
+          client_id: socialConfig.googleClientId,
+          callback: (resp) => completeSocialAuth({ provider: 'google', idToken: resp.credential }),
+        });
+        window.google.accounts.id.prompt();
+      };
+      if (window.google?.accounts?.id) return startGsi();
+      const sEl = document.createElement('script');
+      sEl.src = 'https://accounts.google.com/gsi/client';
+      sEl.async = true;
+      sEl.onload = startGsi;
+      sEl.onerror = () => setError('Could not load Google Sign-In');
+      document.head.appendChild(sEl);
+      return;
+    }
+    if (socialConfig.demoSocialLogin) {
+      setSocialPrompt({ provider: 'google', name: 'Aravin', email: 'aravin@gmail.com' });
+      return;
+    }
+    setError('Google login is not configured');
+  }
+
+  async function handleFacebookLogin() {
+    setError('');
+    if (socialConfig.facebookEnabled && socialConfig.facebookAppId) {
+      const startFb = () => {
+        window.FB.init({ appId: socialConfig.facebookAppId, cookie: true, xfbml: false, version: 'v19.0' });
+        window.FB.login(
+          (resp) => {
+            if (resp.authResponse?.accessToken) {
+              completeSocialAuth({ provider: 'facebook', accessToken: resp.authResponse.accessToken });
+            } else {
+              setError('Facebook login was cancelled');
+            }
+          },
+          { scope: 'public_profile,email' }
+        );
+      };
+      if (window.FB) return startFb();
+      const sEl = document.createElement('script');
+      sEl.src = 'https://connect.facebook.net/en_US/sdk.js';
+      sEl.async = true;
+      sEl.onload = startFb;
+      sEl.onerror = () => setError('Could not load Facebook Login');
+      document.head.appendChild(sEl);
+      return;
+    }
+    if (socialConfig.demoSocialLogin) {
+      setSocialPrompt({ provider: 'facebook', name: 'Aravin', email: 'aravin@fb.com' });
+      return;
+    }
+    setError('Facebook login is not configured');
   }
 
   function placeFromResult(place) {
@@ -663,6 +747,91 @@ export default function App() {
             <button onClick={requestOtp} className="tn-btn-gold">
               {s.getOtp} <ArrowRight size={18} />
             </button>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#9ca3af', fontSize: 12, fontWeight: 600 }}>
+              <span style={{ flex: 1, height: 1, background: '#e5e7eb' }} />
+              <span>or continue with</span>
+              <span style={{ flex: 1, height: 1, background: '#e5e7eb' }} />
+            </div>
+
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button
+                type="button"
+                onClick={handleGoogleLogin}
+                className="tn-btn-outline"
+                style={{ flex: 1, borderRadius: 12, padding: '10px 12px' }}
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                  <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.8-5.5 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.3 14.6 2.4 12 2.4 6.7 2.4 2.4 6.7 2.4 12s4.3 9.6 9.6 9.6c5.5 0 9.2-3.9 9.2-9.4 0-.6-.1-1.1-.2-1.6H12z" />
+                </svg>
+                Google
+              </button>
+              <button
+                type="button"
+                onClick={handleFacebookLogin}
+                style={{
+                  flex: 1,
+                  border: 'none',
+                  borderRadius: 12,
+                  padding: '10px 12px',
+                  background: '#1877F2',
+                  color: '#ffffff',
+                  fontWeight: 700,
+                  fontSize: 14,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                }}
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="#ffffff" aria-hidden="true">
+                  <path d="M22 12.07C22 6.5 17.52 2 12 2S2 6.5 2 12.07c0 5.02 3.66 9.18 8.44 9.93v-7.03H7.9v-2.9h2.54V9.85c0-2.52 1.49-3.91 3.78-3.91 1.1 0 2.24.2 2.24.2v2.47h-1.26c-1.24 0-1.63.78-1.63 1.57v1.89h2.78l-.44 2.9h-2.34V22c4.78-.75 8.43-4.91 8.43-9.93z" />
+                </svg>
+                Facebook
+              </button>
+            </div>
+
+            {socialPrompt && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  completeSocialAuth({
+                    provider: socialPrompt.provider,
+                    demoProfile: { name: socialPrompt.name, email: socialPrompt.email },
+                  });
+                }}
+                style={{ display: 'grid', gap: 8, padding: 12, borderRadius: 14, background: '#fffbeb', border: '1px solid #fde68a' }}
+              >
+                <div style={{ fontSize: 12, fontWeight: 800 }}>
+                  {socialPrompt.provider === 'google' ? 'Google' : 'Facebook'} Account Sign-In
+                </div>
+                <input
+                  className="tn-input"
+                  value={socialPrompt.name}
+                  onChange={(e) => setSocialPrompt((p) => ({ ...p, name: e.target.value }))}
+                  placeholder="Full name"
+                  required
+                />
+                <input
+                  className="tn-input"
+                  type="email"
+                  value={socialPrompt.email}
+                  onChange={(e) => setSocialPrompt((p) => ({ ...p, email: e.target.value }))}
+                  placeholder="Email address"
+                  required
+                />
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button type="submit" className="tn-btn-gold" style={{ padding: '9px 14px', fontSize: 13 }}>
+                    Continue
+                  </button>
+                  <button type="button" onClick={() => setSocialPrompt(null)} className="tn-btn-outline" style={{ padding: '9px 14px', fontSize: 13 }}>
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
+
             {!window.Capacitor?.isNativePlatform?.() && (
               <a
                 href={apkDownloadUrl('customer')}

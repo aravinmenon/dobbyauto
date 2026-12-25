@@ -108,6 +108,8 @@ function publicUser(user) {
     email: user.email,
     role: user.role,
     language: user.language,
+    auth_provider: user.auth_provider || 'phone',
+    avatar_url: user.avatar_url || null,
     emergency_contact: user.emergency_contact,
     profile_completed: Boolean(user.profile_completed) || !needsProfile(user),
     home_address: user.home_address || null,
@@ -120,14 +122,170 @@ function publicUser(user) {
   };
 }
 
-async function verifyGoogleToken(idToken) {
-  if (!env.googleClientId || !idToken) return null;
-  const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
+async function verifyGoogleToken(idToken, accessToken) {
+  if (idToken) {
+    const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (env.googleClientId && data.aud !== env.googleClientId) return null;
+    return {
+      providerUserId: data.sub,
+      email: data.email || null,
+      name: data.name || data.given_name || 'User',
+      avatarUrl: data.picture || null,
+    };
+  }
+  if (accessToken) {
+    const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data.sub) return null;
+    return {
+      providerUserId: data.sub,
+      email: data.email || null,
+      name: data.name || data.given_name || 'User',
+      avatarUrl: data.picture || null,
+    };
+  }
+  return null;
+}
+
+async function verifyFacebookToken(accessToken) {
+  if (!accessToken) return null;
+  if (env.facebookAppId && env.facebookAppSecret) {
+    const appToken = `${env.facebookAppId}|${env.facebookAppSecret}`;
+    const dbg = await fetch(
+      `https://graph.facebook.com/debug_token?input_token=${encodeURIComponent(accessToken)}&access_token=${encodeURIComponent(appToken)}`
+    );
+    if (!dbg.ok) return null;
+    const dbgData = await dbg.json();
+    if (!dbgData?.data?.is_valid || String(dbgData.data.app_id) !== String(env.facebookAppId)) {
+      return null;
+    }
+  }
+  const res = await fetch(
+    `https://graph.facebook.com/me?fields=id,name,email,picture.type(large)&access_token=${encodeURIComponent(accessToken)}`
+  );
   if (!res.ok) return null;
   const data = await res.json();
-  if (data.aud !== env.googleClientId) return null;
-  return data;
+  if (!data?.id) return null;
+  return {
+    providerUserId: String(data.id),
+    email: data.email || null,
+    name: data.name || 'User',
+    avatarUrl: data.picture?.data?.url || null,
+  };
 }
+
+router.get('/social-config', (_req, res) => {
+  res.json({
+    googleClientId: env.googleClientId || null,
+    facebookAppId: env.facebookAppId || null,
+    googleEnabled: Boolean(env.googleClientId),
+    facebookEnabled: Boolean(env.facebookAppId),
+    demoSocialLogin: env.demoMode || env.authMode === 'dev',
+  });
+});
+
+const socialLoginSchema = z.object({
+  provider: z.enum(['google', 'facebook']),
+  idToken: z.string().optional(),
+  accessToken: z.string().optional(),
+  role: z.enum(['customer', 'driver']).default('customer'),
+  language: z.enum(['en', 'ta']).default('ta'),
+  demoProfile: z
+    .object({
+      name: z.string().min(1).max(100),
+      email: z.string().email().optional(),
+      phone: z.string().max(15).optional(),
+    })
+    .optional(),
+});
+
+router.post('/social', async (req, res, next) => {
+  try {
+    const parsed = socialLoginSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid social login payload', details: parsed.error.flatten() });
+    }
+
+    const { provider, idToken, accessToken, role, language, demoProfile } = parsed.data;
+    let profile = null;
+
+    if (provider === 'google' && (idToken || accessToken)) {
+      profile = await verifyGoogleToken(idToken, accessToken);
+      if (!profile) return res.status(401).json({ error: 'Invalid Google sign-in token' });
+    } else if (provider === 'facebook' && accessToken) {
+      profile = await verifyFacebookToken(accessToken);
+      if (!profile) return res.status(401).json({ error: 'Invalid Facebook sign-in token' });
+    } else if ((env.demoMode || env.authMode === 'dev') && demoProfile) {
+      const seed = (demoProfile.email || demoProfile.name).toLowerCase().replace(/[^a-z0-9]+/g, '_');
+      profile = {
+        providerUserId: `demo_${provider}_${seed}`,
+        email: demoProfile.email || null,
+        name: demoProfile.name,
+        phone: demoProfile.phone ? normalizePhone(demoProfile.phone) : null,
+        avatarUrl: null,
+      };
+    } else {
+      return res.status(400).json({
+        error: `${provider === 'google' ? 'Google' : 'Facebook'} OAuth token is required`,
+      });
+    }
+
+    let existing = await db.query(
+      'SELECT * FROM users WHERE auth_provider = $1 AND provider_user_id = $2',
+      [provider, profile.providerUserId]
+    );
+    let user = existing.rows[0];
+
+    if (!user && profile.email) {
+      const byEmail = await db.query('SELECT * FROM users WHERE LOWER(email) = LOWER($1)', [profile.email]);
+      if (byEmail.rows[0]) {
+        const updated = await db.query(
+          `UPDATE users SET auth_provider = $1, provider_user_id = $2, avatar_url = COALESCE($3, avatar_url), name = COALESCE(NULLIF(name, 'User'), $4) WHERE id = $5 RETURNING *`,
+          [provider, profile.providerUserId, profile.avatarUrl, profile.name, byEmail.rows[0].id]
+        );
+        user = updated.rows[0] || byEmail.rows[0];
+      }
+    }
+
+    if (!user) {
+      const cleanPhone = profile.phone && profile.phone.length === 10 ? profile.phone : null;
+      const profileCompleted = Boolean(profile.name && profile.name !== 'User');
+      const inserted = await db.query(
+        `INSERT INTO users (name, phone, email, role, language, auth_provider, provider_user_id, avatar_url, profile_completed)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         RETURNING id, name, phone, email, role, language, auth_provider, avatar_url, emergency_contact, profile_completed, is_active, created_at`,
+        [
+          profile.name || 'User',
+          cleanPhone,
+          profile.email,
+          role,
+          language,
+          provider,
+          profile.providerUserId,
+          profile.avatarUrl,
+          profileCompleted,
+        ]
+      );
+      user = inserted.rows[0];
+    } else if (!user.is_active) {
+      return res.status(403).json({ error: 'Account is deactivated' });
+    }
+
+    const token = signToken(user);
+    return res.json({
+      token,
+      user: publicUser(user),
+      needsProfile: needsProfile(user),
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
 
 // Customer & Driver login/signup
 router.post('/login', async (req, res, next) => {

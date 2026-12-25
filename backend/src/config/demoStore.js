@@ -406,6 +406,50 @@ async function demoQuery(text, params = []) {
   if (sql.startsWith('SELECT * FROM users WHERE phone = $1')) {
     return { rows: state.users.filter((u) => u.phone === params[0]) };
   }
+  if (sql.startsWith('SELECT * FROM users WHERE auth_provider = $1 AND provider_user_id = $2')) {
+    return { rows: state.users.filter((u) => (u.auth_provider || 'phone') === params[0] && u.provider_user_id === params[1]) };
+  }
+  if (sql.startsWith('SELECT * FROM users WHERE LOWER(email) = LOWER($1)')) {
+    const email = String(params[0] || '').toLowerCase();
+    return { rows: state.users.filter((u) => u.email && u.email.toLowerCase() === email) };
+  }
+  if (sql.startsWith('INSERT INTO users (name, phone, email, role, language, auth_provider, provider_user_id, avatar_url, profile_completed)')) {
+    const user = {
+      id: uuid(),
+      name: params[0],
+      phone: params[1],
+      email: params[2],
+      password_hash: null,
+      role: params[3],
+      language: params[4],
+      auth_provider: params[5] || 'phone',
+      provider_user_id: params[6] || null,
+      avatar_url: params[7] || null,
+      emergency_contact: null,
+      fcm_token: null,
+      is_active: true,
+      profile_completed: Boolean(params[8]),
+      home_address: null,
+      home_lat: null,
+      home_lng: null,
+      work_address: null,
+      work_lat: null,
+      work_lng: null,
+      created_at: nowIso(),
+    };
+    state.users.push(user);
+    return { rows: [user] };
+  }
+  if (sql.startsWith("UPDATE users SET auth_provider = $1, provider_user_id = $2, avatar_url = COALESCE($3, avatar_url), name = COALESCE(NULLIF(name, 'User'), $4)")) {
+    const u = state.users.find((x) => x.id === params[4]);
+    if (u) {
+      u.auth_provider = params[0];
+      u.provider_user_id = params[1];
+      if (params[2]) u.avatar_url = params[2];
+      if (!u.name || u.name === 'User') u.name = params[3];
+    }
+    return { rows: u ? [u] : [] };
+  }
   if (sql.startsWith('INSERT INTO users (name, phone, email, role, language)')) {
     const user = {
       id: uuid(),
