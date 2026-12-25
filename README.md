@@ -14,8 +14,8 @@ cd driver-web && npm install && npm run dev
 cd admin-web && npm install && npm run dev
 ```
 
-- Customer: http://localhost:5174 (`9876543210` / OTP `1234`)
-- Driver: http://localhost:5175 (`9111111111`)
+- Customer: http://localhost:5174 (`9876543210`, live 4-digit OTP)
+- Driver: http://localhost:5175 (`9111111111`, live 4-digit OTP)
 - Admin: http://localhost:5173 (`9000000001` / `admin1234`)
 - API: http://localhost:4000
 
@@ -23,7 +23,7 @@ The local demo uses `DEMO_MODE=true` and does not need XAMPP. Optional PostgreSQ
 
 Login OTP is still 4 digits. After a driver accepts a booking, the backend issues a 6-digit trip OTP, stores only the hash, and sends the customer booking details plus OTP by SMS and WhatsApp. The driver message never includes the OTP.
 
-Default messaging is `NOTIFY_MODE=mock`, which prints SMS and WhatsApp to the backend console at no cost. For free daily OTP SMS with no payment, connect SMSGate or textbee on an Android phone. Paid India SMS and WhatsApp still need Textplate, Fast2SMS, or Meta WhatsApp Cloud. See [docs/otp-templates.md](docs/otp-templates.md).
+Default messaging is `NOTIFY_MODE=mock`, which prints SMS, WhatsApp, and email to the backend console at no cost. For free daily OTP SMS with no payment, connect SMSGate or textbee on an Android phone. Free OTP and invoice email need SMTP settings such as a Gmail App Password. Paid India SMS and WhatsApp still need Textplate, Fast2SMS, or Meta WhatsApp Cloud. After a trip, the customer can email, WhatsApp, or SMS the invoice. See [docs/otp-templates.md](docs/otp-templates.md).
 
 Trip OTP APIs:
 

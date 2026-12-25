@@ -1,7 +1,8 @@
-const { LANDMARKS, REGIONAL_PLACES } = require('../config/landmarks');
+const { LANDMARKS, REGIONAL_PLACES, LOCAL_AREA_KM } = require('../config/landmarks');
 
 const KAVERI = { lat: 12.4231, lng: 78.2169 };
 const USER_AGENT = 'TNRide/1.0 (dobbyauto; kaveripattinam booking)';
+const LOCAL_TRIP_TYPES = new Set(['local', 'rental']);
 
 function mapsKey() {
   return String(process.env.GOOGLE_MAPS_API_KEY || '').trim();
@@ -23,7 +24,7 @@ function searchLandmarks(query, lang) {
   const q = normalize(query);
   if (!q) return [];
   return [...LANDMARKS, ...REGIONAL_PLACES].filter((landmark) => {
-    const hay = `${normalize(landmark.nameEn)} ${normalize(landmark.nameTa)}`;
+    const hay = `${normalize(landmark.nameEn)} ${normalize(landmark.nameTa)} ${normalize(landmark.id)}`;
     return hay.includes(q) || q.split(' ').every((part) => hay.includes(part));
   }).map((landmark) => ({
     id: landmark.id,
@@ -33,6 +34,35 @@ function searchLandmarks(query, lang) {
     lng: landmark.lng,
     source: 'landmark',
   }));
+}
+
+function parseBias(lat, lng) {
+  const biasLat = Number(lat);
+  const biasLng = Number(lng);
+  if (Number.isFinite(biasLat) && Number.isFinite(biasLng)) {
+    return { lat: biasLat, lng: biasLng };
+  }
+  return KAVERI;
+}
+
+function bboxAround(lat, lng, radiusKm) {
+  const dLat = radiusKm / 111;
+  const dLng = radiusKm / (111 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
+  return {
+    minLng: lng - dLng,
+    minLat: lat - dLat,
+    maxLng: lng + dLng,
+    maxLat: lat + dLat,
+  };
+}
+
+function areaLabel(place) {
+  const parts = String(place.address || place.name || '')
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.length >= 2) return parts.slice(-3, -1).join(', ') || parts[1];
+  return parts[0] || '';
 }
 
 function uniquePlaces(places) {
@@ -59,19 +89,21 @@ async function fetchJson(url, headers = {}) {
   }
 }
 
-async function googleSearch(query) {
+async function googleSearch(query, bias = KAVERI, { localOnly = false } = {}) {
   const key = mapsKey();
   if (!key) return [];
+  const params = {
+    input: query,
+    key,
+    components: 'country:in',
+    location: `${bias.lat},${bias.lng}`,
+    radius: localOnly ? String(LOCAL_AREA_KM * 1000) : '50000',
+    language: 'en',
+  };
+  if (localOnly) params.strictbounds = 'true';
   const autoUrl =
     'https://maps.googleapis.com/maps/api/place/autocomplete/json?' +
-    new URLSearchParams({
-      input: query,
-      key,
-      components: 'country:in',
-      location: `${KAVERI.lat},${KAVERI.lng}`,
-      radius: '35000',
-      language: 'en',
-    });
+    new URLSearchParams(params);
   const auto = await fetchJson(autoUrl);
   const predictions = Array.isArray(auto.data?.predictions) ? auto.data.predictions.slice(0, 5) : [];
   const places = [];
@@ -117,18 +149,19 @@ async function googleSearch(query) {
   }));
 }
 
-async function nominatimSearch(query) {
+async function nominatimSearch(query, bias = KAVERI, { localOnly = false } = {}) {
   const cleanQuery = String(query || '').replace(/\bbustand\b/gi, 'bus stand').trim();
-  const url =
-    'https://nominatim.openstreetmap.org/search?' +
-    new URLSearchParams({
-      q: `${cleanQuery}, Tamil Nadu, India`,
-      format: 'jsonv2',
-      addressdetails: '1',
-      limit: '5',
-      countrycodes: 'in',
-      viewbox: '77.50,13.10,79.20,11.40',
-    });
+  const box = bboxAround(bias.lat, bias.lng, localOnly ? LOCAL_AREA_KM : 250);
+  const params = {
+    q: localOnly ? `${cleanQuery}, Kaveripattinam, Tamil Nadu, India` : `${cleanQuery}, Tamil Nadu, India`,
+    format: 'jsonv2',
+    addressdetails: '1',
+    limit: '8',
+    countrycodes: 'in',
+    viewbox: `${box.minLng},${box.maxLat},${box.maxLng},${box.minLat}`,
+  };
+  if (localOnly) params.bounded = '1';
+  const url = 'https://nominatim.openstreetmap.org/search?' + new URLSearchParams(params);
   const res = await fetchJson(url, { 'User-Agent': USER_AGENT, Accept: 'application/json' });
   if (!Array.isArray(res.data)) return [];
   return res.data.map((row, idx) => ({
@@ -139,6 +172,56 @@ async function nominatimSearch(query) {
     lng: Number(row.lon),
     source: 'osm',
   }));
+}
+
+async function photonSearch(query, bias = KAVERI, { localOnly = false } = {}) {
+  const params = {
+    q: String(query || '').trim(),
+    lat: String(bias.lat),
+    lon: String(bias.lng),
+    limit: '8',
+    lang: 'en',
+  };
+  if (localOnly) {
+    const box = bboxAround(bias.lat, bias.lng, LOCAL_AREA_KM);
+    params.bbox = `${box.minLng},${box.minLat},${box.maxLng},${box.maxLat}`;
+  }
+  const url = 'https://photon.komoot.io/api/?' + new URLSearchParams(params);
+  const res = await fetchJson(url, { Accept: 'application/json' });
+  const features = Array.isArray(res.data?.features) ? res.data.features : [];
+  return features
+    .map((feature, idx) => {
+      const props = feature.properties || {};
+      const lng = Number(feature.geometry?.coordinates?.[0]);
+      const lat = Number(feature.geometry?.coordinates?.[1]);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+      const area = [props.city || props.town || props.village || props.county, props.state].filter(Boolean).join(', ');
+      const name = props.name || area || query;
+      return {
+        id: String(props.osm_id || `photon-${idx}`),
+        name,
+        address: [name, area].filter(Boolean).join(', '),
+        area: area || name,
+        lat,
+        lng,
+        source: 'photon',
+      };
+    })
+    .filter(Boolean);
+}
+
+async function freeSearch(query, bias, options) {
+  try {
+    const photon = await photonSearch(query, bias, options);
+    if (photon.length) return photon;
+  } catch {
+    // Fall through to Nominatim when Photon is unavailable.
+  }
+  try {
+    return await nominatimSearch(query, bias, options);
+  } catch {
+    return [];
+  }
 }
 
 async function googleReverse(lat, lng) {
@@ -202,7 +285,7 @@ function shortAddress(text) {
   return parts.slice(0, 2).join(', ');
 }
 
-function allLandmarks(lang) {
+function allLandmarks(lang, bias = KAVERI) {
   return LANDMARKS.map((landmark) => ({
     id: landmark.id,
     name: landmarkLabel(landmark, lang),
@@ -210,7 +293,25 @@ function allLandmarks(lang) {
     lat: landmark.lat,
     lng: landmark.lng,
     source: 'landmark',
-  }));
+    area: 'Kaveripattinam',
+    distanceKm: Number(distanceKm(bias.lat, bias.lng, landmark.lat, landmark.lng).toFixed(1)),
+  })).sort((a, b) => a.distanceKm - b.distanceKm);
+}
+
+function rankPlaces(places, bias, lang) {
+  return uniquePlaces(places)
+    .map((place) => {
+      const dist = distanceKm(bias.lat, bias.lng, place.lat, place.lng);
+      const near = nearestLandmark(place.lat, place.lng, lang);
+      const named = near.distanceKm <= 0.25 ? { ...place, name: near.name, address: near.address } : place;
+      return {
+        ...named,
+        area: named.area || areaLabel(named) || near.name,
+        distanceKm: Number(dist.toFixed(1)),
+        outsideLocalArea: dist > LOCAL_AREA_KM,
+      };
+    })
+    .sort((a, b) => a.distanceKm - b.distanceKm);
 }
 
 function nearestLandmark(lat, lng, lang) {
@@ -254,17 +355,50 @@ function friendlyPlace(place, lang) {
   };
 }
 
-async function searchPlaces(query, lang = 'en') {
+async function searchPlaces(query, lang = 'en', options = {}) {
   const q = String(query || '').trim();
-  if (q.length < 2) return allLandmarks(lang);
+  const bias = parseBias(options.lat, options.lng);
+  const tripType = String(options.tripType || 'local');
+  const localTrip = LOCAL_TRIP_TYPES.has(tripType);
+  if (q.length < 2) return allLandmarks(lang, bias);
+
   const local = searchLandmarks(q, lang);
   let remote = [];
   try {
-    remote = mapsKey() ? await googleSearch(q) : await nominatimSearch(q);
+    remote = mapsKey()
+      ? await googleSearch(q, bias, { localOnly: localTrip })
+      : await freeSearch(q, bias, { localOnly: localTrip });
   } catch {
     remote = [];
   }
-  return uniquePlaces([...local, ...remote]).slice(0, 6);
+
+  let ranked = rankPlaces([...local, ...remote], bias, lang);
+  if (localTrip) {
+    const nearby = ranked.filter((place) => !place.outsideLocalArea);
+    if (nearby.length) return nearby.slice(0, 8);
+    try {
+      const wider = mapsKey()
+        ? await googleSearch(q, bias, { localOnly: false })
+        : await freeSearch(q, bias, { localOnly: false });
+      ranked = rankPlaces([...local, ...wider], bias, lang);
+    } catch {
+      ranked = rankPlaces(local, bias, lang);
+    }
+  }
+  return ranked.slice(0, 8);
+}
+
+function isLocalTripType(tripType) {
+  return LOCAL_TRIP_TYPES.has(String(tripType || 'local'));
+}
+
+function assertLocalAreaTrip(tripType, distanceKm) {
+  if (!isLocalTripType(tripType)) return;
+  if (Number(distanceKm) > LOCAL_AREA_KM) {
+    const err = new Error(`Local rides stay within ${LOCAL_AREA_KM} km of the pickup area. Switch to Outstation for this drop.`);
+    err.status = 400;
+    throw err;
+  }
 }
 
 async function reversePlace(lat, lng, lang = 'en') {
@@ -310,4 +444,7 @@ module.exports = {
   reversePlace,
   mapsConfig,
   searchLandmarks,
+  isLocalTripType,
+  assertLocalAreaTrip,
+  LOCAL_AREA_KM,
 };

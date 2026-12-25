@@ -65,12 +65,12 @@ cd admin-web && npm install && npm run dev
 
 | Role | Phone | Login |
 |---|---|---|
-| Customer | `9876543210` or `9597072006` | OTP `1234` in demo |
-| Driver (approved) | `9111111111` | OTP `1234` |
-| Driver (pending) | `9333333333` | OTP `1234` |
+| Customer | `9876543210` or `9597072006` | Live 4-digit OTP by SMS, WhatsApp, or email |
+| Driver (approved) | `9111111111` | Live 4-digit OTP by SMS, WhatsApp, or email |
+| Driver (pending) | `9333333333` | Live 4-digit OTP by SMS, WhatsApp, or email |
 | Admin | `9000000001` | Password `admin1234` |
 
-Admin password recovery: Forgot password → Send reset OTP → demo OTP `1234` → set a new password of at least 8 characters.
+Admin password recovery: Forgot password → Send reset OTP → enter the live OTP → set a new password of at least 8 characters. Free invoice send is available from History: Email, WhatsApp, or SMS.
 
 Coupons: `TNRIDE50`, `FIRST20`, `OUTSTATION150`.
 

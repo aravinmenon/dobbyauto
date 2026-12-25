@@ -10,6 +10,7 @@ import {
   Headphones,
   History,
   Home,
+  Mail,
   LogOut,
   MapPin,
   MessageCircle,
@@ -278,9 +279,9 @@ export default function App() {
     try {
       const res = await apiRequest('/auth/send-otp', {
         method: 'POST',
-        body: { phone },
+        body: { phone, email: email.trim() || undefined },
       });
-      const channels = [res.liveSms ? 'SMS' : null, res.liveWhatsApp ? 'WhatsApp' : null].filter(Boolean);
+      const channels = [res.liveSms ? 'SMS' : null, res.liveWhatsApp ? 'WhatsApp' : null, res.liveEmail || res.emailSent ? 'Email' : null].filter(Boolean);
       setOtpBanner(
         channels.length
           ? `OTP sent to +91 ${phone} by ${channels.join(' and ')}`
@@ -404,12 +405,30 @@ export default function App() {
   async function resolveTypedPlace(current) {
     const typed = String(current.address || '').trim();
     if (typed.length < 2) throw new Error('Enter a pickup and drop location');
-    const res = await apiRequest(`/places/search?q=${encodeURIComponent(typed)}&lang=${lang}`);
+    const params = new URLSearchParams({
+      q: typed,
+      lang,
+      tripType,
+      lat: String(pickup.lat || 12.4231),
+      lng: String(pickup.lng || 78.2169),
+    });
+    const res = await apiRequest(`/places/search?${params.toString()}`);
     const match =
       (res.places || []).find((place) => (place.address || place.name) === typed || place.name === typed) ||
       res.places?.[0];
     if (!match) throw new Error('Choose a place from the suggestions');
-    return placeFromResult(match);
+    return { ...placeFromResult(match), outsideLocalArea: Boolean(match.outsideLocalArea), distanceKm: match.distanceKm };
+  }
+
+  function applyBookingPlace(kind, place) {
+    const next = placeFromResult(place);
+    if (kind === 'drop') setDrop(next);
+    else setPickup(next);
+    setEstimate(null);
+    if (kind === 'drop' && place.outsideLocalArea && (tripType === 'local' || tripType === 'rental')) {
+      setTripType('outstation');
+      setNotice(s.switchedOutstation);
+    }
   }
 
   async function applyMapPlace(lat, lng) {
@@ -445,12 +464,14 @@ export default function App() {
     setError('');
     try {
       if (String(name || '').trim().length < 2) throw new Error('Enter your full name');
+      if (String(phone || '').replace(/\D/g, '').slice(-10).length !== 10) throw new Error('Enter your 10-digit mobile number');
       const res = await apiRequest('/auth/profile', {
         method: 'PATCH',
         token,
         body: {
           name: name.trim(),
           email,
+          phone,
           emergencyContact,
           home: user?.home_address
             ? { address: user.home_address, lat: user.home_lat, lng: user.home_lng }
@@ -461,6 +482,14 @@ export default function App() {
         },
       });
       setUser(res.user);
+      if (res.token) {
+        localStorage.setItem('dobby_cust_token', res.token);
+        setToken(res.token);
+      }
+      if (res.user?.phone) {
+        setPhone(res.user.phone);
+        localStorage.setItem('dobby_last_phone', res.user.phone);
+      }
       setAuthStep('done');
     } catch (err) {
       setError(err.message);
@@ -526,6 +555,12 @@ export default function App() {
       const nextDrop = await resolveTypedPlace(drop);
       setPickup(nextPickup);
       setDrop(nextDrop);
+      let bookingTripType = tripType;
+      if (nextDrop.outsideLocalArea && (tripType === 'local' || tripType === 'rental')) {
+        bookingTripType = 'outstation';
+        setTripType('outstation');
+        setNotice(s.switchedOutstation);
+      }
       const res = await apiRequest('/trips/estimate', {
         method: 'POST',
         token,
@@ -535,8 +570,8 @@ export default function App() {
           dropLat: nextDrop.lat,
           dropLng: nextDrop.lng,
           vehicleType,
-          tripType,
-          rentalHours: tripType === 'rental' ? rentalHours : undefined,
+          tripType: bookingTripType,
+          rentalHours: bookingTripType === 'rental' ? rentalHours : undefined,
         },
       });
       setEstimate(res);
@@ -573,8 +608,53 @@ export default function App() {
     }
   }
 
+  async function sendInvoice(channel) {
+    if (!invoiceModal?.tripId) return;
+    setError('');
+    const localShare = invoiceModal.share || {};
+    try {
+      if (channel === 'whatsapp') {
+        if (!localShare.whatsappLink) throw new Error('Add your mobile number in Profile to send the bill on WhatsApp');
+        window.open(localShare.whatsappLink, '_blank', 'noopener');
+      }
+      if (channel === 'sms') {
+        if (!localShare.smsLink) throw new Error('Add your mobile number in Profile to send the bill by SMS');
+        window.location.href = localShare.smsLink;
+      }
+      if (channel === 'email' && localShare.mailtoLink) {
+        window.location.href = localShare.mailtoLink;
+        setNotice(s.invoiceEmailReady);
+      }
+      const res = await apiRequest(`/trips/${invoiceModal.tripId}/invoice/send`, {
+        method: 'POST',
+        token,
+        body: { channels: [channel], email: email || user?.email || invoiceModal.customer?.email || '' },
+      });
+      const share = res.send?.share || localShare;
+      if (channel === 'email') {
+        if (res.send?.email?.ok && res.send.email.live) {
+          setNotice(s.invoiceEmailed);
+        } else if (share.mailtoLink || res.send?.email?.mailtoLink) {
+          if (!localShare.mailtoLink) window.location.href = share.mailtoLink || res.send.email.mailtoLink;
+          setNotice(s.invoiceEmailReady);
+        } else {
+          throw new Error(res.send?.email?.error || 'Add your email in Profile to send the bill');
+        }
+        return;
+      }
+      setNotice(res.delivered ? s.invoiceSent : s.invoiceShareReady);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
   async function bookNow() {
     setError('');
+    if (activeTrip) {
+      setNavTab('trips');
+      setError('You already have an active ride');
+      return;
+    }
     try {
       const res = await apiRequest('/trips', {
         method: 'POST',
@@ -741,6 +821,14 @@ export default function App() {
                 style={{ border: 'none', outline: 'none', fontSize: 16, fontWeight: 600, flex: 1, background: 'transparent' }}
               />
             </div>
+
+            <input
+              className="tn-input"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder={s.emailForOtp}
+            />
 
             <button onClick={requestOtp} className="tn-btn-gold">
               {s.getOtp} <ArrowRight size={18} />
@@ -910,6 +998,10 @@ export default function App() {
               <input className="tn-input" style={{ marginTop: 4 }} value={name} onChange={(e) => setName(e.target.value)} />
             </label>
             <label style={{ fontSize: 12, fontWeight: 700 }}>
+              Mobile number
+              <input className="tn-input" style={{ marginTop: 4 }} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit mobile" />
+            </label>
+            <label style={{ fontSize: 12, fontWeight: 700 }}>
               {s.emailOpt}
               <input className="tn-input" style={{ marginTop: 4 }} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Enter your email" />
             </label>
@@ -933,6 +1025,8 @@ export default function App() {
     return (
       <div className="tn-shell" style={{ padding: 18, gap: 14 }}>
         <TnRideLogo compact />
+        {error && <div style={{ background: '#fee2e2', color: '#991b1b', padding: 10, borderRadius: 12, fontSize: 13 }}>{error}</div>}
+        {notice && <div style={{ background: '#dcfce7', color: '#166534', padding: 10, borderRadius: 12, fontSize: 13 }}>{notice}</div>}
         <div style={{ textAlign: 'center' }}>
           <div style={{ width: 52, height: 52, borderRadius: '50%', background: '#dcfce7', color: '#16a34a', display: 'grid', placeItems: 'center', margin: '0 auto 8px' }}>
             <CheckCircle2 size={30} />
@@ -1027,9 +1121,41 @@ export default function App() {
           ))}
         </div>
 
+        <button type="button" onClick={() => openInvoice(completedTrip.id)} className="tn-btn-outline">
+          <FileText size={16} /> {s.viewInvoice}
+        </button>
         <button onClick={finishCompletedTrip} className="tn-btn-gold">
           Pay ₹{totalPayable} <ArrowRight size={18} />
         </button>
+        {invoiceModal && (
+          <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 16 }}>
+            <div className="tn-card" style={{ width: '100%', maxWidth: 400, display: 'grid', gap: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #FFD000', paddingBottom: 8 }}>
+                <div>
+                  <div style={{ fontWeight: 900, fontSize: 18 }}>TN RIDE INVOICE</div>
+                  <div style={{ fontSize: 11, color: '#6b7280' }}>{invoiceModal.invoiceNumber}</div>
+                </div>
+                <button onClick={() => setInvoiceModal(null)} className="tn-btn-outline" style={{ padding: '4px 10px' }}>Close</button>
+              </div>
+              <div style={{ fontSize: 12, display: 'grid', gap: 4 }}>
+                <div><b>From:</b> {invoiceModal.pickupAddress}</div>
+                <div><b>To:</b> {invoiceModal.dropAddress}</div>
+                <div><b>Total:</b> ₹{invoiceModal.total}</div>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+                <button type="button" onClick={() => sendInvoice('email')} className="tn-btn-outline" style={{ padding: '8px 6px', fontSize: 12 }}>
+                  <Mail size={14} /> {s.sendEmailBill}
+                </button>
+                <button type="button" onClick={() => sendInvoice('whatsapp')} className="tn-btn-outline" style={{ padding: '8px 6px', fontSize: 12 }}>
+                  <MessageCircle size={14} /> {s.sendWhatsAppBill}
+                </button>
+                <button type="button" onClick={() => sendInvoice('sms')} className="tn-btn-outline" style={{ padding: '8px 6px', fontSize: 12 }}>
+                  <Phone size={14} /> {s.sendSmsBill}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -1114,7 +1240,7 @@ export default function App() {
             {activeTrip.status === 'requested' && (
               <div className="tn-card" style={{ textAlign: 'center', display: 'grid', gap: 12 }}>
                 <div className="tn-radar">
-                  <VehicleIllustration type={activeTrip.vehicle_type} size={36} />
+                  <VehicleIllustration type={activeTrip.vehicle_type} size={58} />
                 </div>
                 <div>
                   <h2 style={{ margin: 0, fontSize: 22, fontWeight: 900 }}>{s.findingTitle}</h2>
@@ -1239,7 +1365,22 @@ export default function App() {
             )}
           </div>
         ) : navTab === 'home' ? (
-          bookingStep === 'review' && estimate ? (
+          <>
+          {activeTrip && (
+            <button
+              type="button"
+              className="tn-card"
+              onClick={() => setNavTab('trips')}
+              style={{ textAlign: 'left', cursor: 'pointer', border: '1.5px solid #f59e0b', background: '#fffbeb' }}
+            >
+              <div style={{ fontWeight: 900 }}>Active ride • {String(activeTrip.status || '').toUpperCase()}</div>
+              <div style={{ fontSize: 12, color: '#6b7280', marginTop: 4 }}>
+                {activeTrip.pickup_address} → {activeTrip.drop_address}
+              </div>
+              <div style={{ fontSize: 12, fontWeight: 800, marginTop: 6 }}>Open live ride</div>
+            </button>
+          )}
+          {bookingStep === 'review' && estimate ? (
             /* VEHICLE FARE REVIEW (Pages 7 & 9) */
             <div style={{ display: 'grid', gap: 12 }}>
               <button onClick={() => setBookingStep('home')} style={{ border: 'none', background: 'transparent', textAlign: 'left', fontWeight: 700, cursor: 'pointer', color: '#4b5563' }}>
@@ -1262,7 +1403,7 @@ export default function App() {
 
               <div className="tn-card" style={{ display: 'grid', gap: 12 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <VehicleIllustration type={vehicleType} size={86} />
+                  <VehicleIllustration type={vehicleType} size={120} />
                   <div style={{ textAlign: 'right' }}>
                     <span style={{ background: '#fef3c7', padding: '3px 8px', borderRadius: 999, fontSize: 11, fontWeight: 700 }}>
                       {VEHICLES.find((v) => v.id === vehicleType)?.label}
@@ -1442,16 +1583,16 @@ export default function App() {
                     value={pickup.address}
                     placeholder={s.pickupHint}
                     lang={lang}
+                    lat={pickup.lat}
+                    lng={pickup.lng}
+                    tripType={tripType}
                     active={activePlaceField === 'pickup'}
                     onFocusField={() => setActivePlaceField('pickup')}
                     onChangeText={(address) => {
                       setPickup((prev) => ({ ...prev, address }));
                       setEstimate(null);
                     }}
-                    onSelect={(place) => {
-                      setPickup(placeFromResult(place));
-                      setEstimate(null);
-                    }}
+                    onSelect={(place) => applyBookingPlace('pickup', place)}
                   />
                   <button
                     type="button"
@@ -1470,16 +1611,16 @@ export default function App() {
                     value={drop.address}
                     placeholder={s.dropHint}
                     lang={lang}
+                    lat={pickup.lat}
+                    lng={pickup.lng}
+                    tripType={tripType}
                     active={activePlaceField === 'drop'}
                     onFocusField={() => setActivePlaceField('drop')}
                     onChangeText={(address) => {
                       setDrop((prev) => ({ ...prev, address }));
                       setEstimate(null);
                     }}
-                    onSelect={(place) => {
-                      setDrop(placeFromResult(place));
-                      setEstimate(null);
-                    }}
+                    onSelect={(place) => applyBookingPlace('drop', place)}
                   />
                   <button onClick={swapLocations} style={{ border: 'none', background: '#f3f4f6', borderRadius: 8, padding: 8, cursor: 'pointer', marginTop: 16, flexShrink: 0 }}>
                     <ArrowUpDown size={15} />
@@ -1619,12 +1760,12 @@ export default function App() {
                       key={v.id}
                       onClick={() => setVehicleType(v.id)}
                       className={`tn-veh-card ${vehicleType === v.id ? 'active' : ''}`}
-                      style={{ minWidth: 96, flex: '0 0 auto' }}
+                      style={{ minWidth: 108, flex: '0 0 auto' }}
                     >
                       {vehicleType === v.id && (
-                        <span style={{ position: 'absolute', top: 6, right: 6, width: 16, height: 16, borderRadius: '50%', background: '#facc15', fontSize: 10, fontWeight: 900, display: 'grid', placeItems: 'center' }}>✓</span>
+                        <span style={{ position: 'absolute', top: 6, right: 6, width: 16, height: 16, borderRadius: '50%', background: '#facc15', fontSize: 10, fontWeight: 900, display: 'grid', placeItems: 'center', zIndex: 1 }}>✓</span>
                       )}
-                      <VehicleIllustration type={v.id} size={50} />
+                      <VehicleIllustration type={v.id} size={78} />
                       <div style={{ fontWeight: 800, fontSize: 12, marginTop: 4 }}>{v.label}</div>
                       <div style={{ fontSize: 10, color: '#6b7280' }}>{v.capacity}</div>
                       <div style={{ fontSize: 11, fontWeight: 800, color: '#111827', marginTop: 2 }}>{vehicleFares[v.id] ? `₹${vehicleFares[v.id]}` : v.sub}</div>
@@ -1716,7 +1857,8 @@ export default function App() {
                 </div>
               )}
             </div>
-          )
+          )}
+          </>
         ) : navTab === 'history' || navTab === 'bookings' ? (
           /* MY TRIPS / BOOKINGS / HISTORY */
           <div style={{ display: 'grid', gap: 12 }}>
@@ -1772,6 +1914,10 @@ export default function App() {
             <label style={{ fontSize: 12, fontWeight: 700 }}>
               {s.fullName}
               <input className="tn-input" style={{ marginTop: 4 }} value={name} onChange={(e) => setName(e.target.value)} />
+            </label>
+            <label style={{ fontSize: 12, fontWeight: 700 }}>
+              Mobile number
+              <input className="tn-input" style={{ marginTop: 4 }} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit mobile" />
             </label>
             <label style={{ fontSize: 12, fontWeight: 700 }}>
               {s.emailOpt}
@@ -1934,6 +2080,17 @@ export default function App() {
             <button onClick={() => window.print()} className="tn-btn-gold">
               <Printer size={16} /> Print / Save PDF Invoice
             </button>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+              <button type="button" onClick={() => sendInvoice('email')} className="tn-btn-outline" style={{ padding: '8px 6px', fontSize: 12 }}>
+                <Mail size={14} /> {s.sendEmailBill}
+              </button>
+              <button type="button" onClick={() => sendInvoice('whatsapp')} className="tn-btn-outline" style={{ padding: '8px 6px', fontSize: 12 }}>
+                <MessageCircle size={14} /> {s.sendWhatsAppBill}
+              </button>
+              <button type="button" onClick={() => sendInvoice('sms')} className="tn-btn-outline" style={{ padding: '8px 6px', fontSize: 12 }}>
+                <Phone size={14} /> {s.sendSmsBill}
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const env = require('../config/env');
 const { gatewayEnabled, isReady, sendGatewayWhatsApp, getStatus } = require('./whatsappGateway');
+const { sendEmail, liveEmailEnabled, emailProvider, isValidEmail } = require('./emailService');
 
 function notifyMode() {
   return String(process.env.NOTIFY_MODE || 'mock').toLowerCase();
@@ -103,8 +104,10 @@ function providerStatus() {
     notifyMode: isMockNotify() ? 'mock' : 'live',
     liveSms: Boolean(sms),
     liveWhatsApp: Boolean(whatsapp) && (whatsapp !== 'whatsapp-gateway' || gateway.ready),
+    liveEmail: liveEmailEnabled(),
     smsProvider: sms || 'mock-sms',
     whatsappProvider: whatsapp || 'mock-whatsapp',
+    emailProvider: liveEmailEnabled() ? emailProvider() : isMockNotify() ? 'mock-email' : 'none',
     smsProviders,
     whatsappProviders,
     whatsappReady: whatsapp === 'whatsapp-gateway' ? gatewayReady : Boolean(whatsapp),
@@ -624,17 +627,29 @@ async function sendWhatsApp(phone, text, { otp } = {}) {
 async function notifyPhone(phone, text, opts = {}) {
   const sendSmsOnce = () => sendSms(phone, text, opts);
   const sendWhatsAppOnce = () => sendWhatsApp(phone, text, opts);
-  const [sms, whatsapp] = await Promise.all([
+  const email = isValidEmail(opts.email) ? String(opts.email).trim() : '';
+  const sendEmailOnce = () =>
+    email
+      ? sendEmail({
+          to: email,
+          subject: opts.emailSubject || 'TN Ride message',
+          text,
+        })
+      : Promise.resolve({ ok: false, skipped: true, provider: 'none', live: false });
+  const [sms, whatsapp, mail] = await Promise.all([
     liveNotifyEnabled() ? withRetry(`SMS ${maskPhone(phone)}`, sendSmsOnce) : sendSmsOnce(),
     liveNotifyEnabled() ? withRetry(`WhatsApp ${maskPhone(phone)}`, sendWhatsAppOnce) : sendWhatsAppOnce(),
+    sendEmailOnce(),
   ]);
   return {
     phoneMasked: maskPhone(phone),
     text,
     sms,
     whatsapp,
+    email: mail,
     liveSms: Boolean(sms.live && sms.ok),
     liveWhatsApp: Boolean(whatsapp.live && whatsapp.ok),
+    liveEmail: Boolean(mail.live && mail.ok),
     smsLink: smsDeepLink(phone, text),
     whatsappLink: whatsappDeepLink(phone, text),
   };
@@ -710,8 +725,11 @@ function publicNotifyResult(result, { includeLinks = isDemoNotify() } = {}) {
     whatsappProvider: result.whatsapp?.provider,
     smsOk: Boolean(result.sms?.ok),
     whatsappOk: Boolean(result.whatsapp?.ok),
+    emailOk: Boolean(result.email?.ok),
     liveSms: Boolean(result.liveSms),
     liveWhatsApp: Boolean(result.liveWhatsApp),
+    liveEmail: Boolean(result.liveEmail),
+    emailProvider: result.email?.provider,
     smsRequestId: result.sms?.requestId,
     smsMessage: result.sms?.providerMessage,
     smsError: result.sms?.ok || result.sms?.skipped ? undefined : result.sms?.error,
@@ -719,6 +737,7 @@ function publicNotifyResult(result, { includeLinks = isDemoNotify() } = {}) {
       result.whatsapp?.ok || /not linked|scan the QR|pairing code/i.test(result.whatsapp?.error || '')
         ? undefined
         : result.whatsapp?.error,
+    emailError: result.email?.ok || result.email?.skipped ? undefined : result.email?.error,
     ...(includePreview
       ? {
           demoSmsText: result.text,

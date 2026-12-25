@@ -7,6 +7,9 @@ export default function LocationSearch({
   placeholder,
   lang,
   active,
+  lat,
+  lng,
+  tripType,
   onFocusField,
   onChangeText,
   onSelect,
@@ -26,7 +29,16 @@ export default function LocationSearch({
     const handle = setTimeout(async () => {
       setLoading(true);
       try {
-        const res = await apiRequest(`/places/search?q=${encodeURIComponent(query)}&lang=${lang}`);
+        const params = new URLSearchParams({
+          q: query,
+          lang,
+          tripType: tripType || 'local',
+        });
+        if (Number.isFinite(Number(lat)) && Number.isFinite(Number(lng))) {
+          params.set('lat', String(lat));
+          params.set('lng', String(lng));
+        }
+        const res = await apiRequest(`/places/search?${params.toString()}`);
         setPlaces(res.places || []);
       } catch {
         setPlaces([]);
@@ -35,7 +47,7 @@ export default function LocationSearch({
       }
     }, 250);
     return () => clearTimeout(handle);
-  }, [query, open, lang]);
+  }, [query, open, lang, lat, lng, tripType]);
 
   useEffect(() => {
     function onDocClick(event) {
@@ -72,10 +84,10 @@ export default function LocationSearch({
       />
       {open && (
         <div className="tn-suggest">
-          {loading && <div className="tn-suggest-item muted">Searching places...</div>}
+          {loading && <div className="tn-suggest-item muted">Searching nearby places...</div>}
           {!loading && places.length === 0 && (
             <div className="tn-suggest-item muted">
-              {query.trim().length >= 2 ? 'No place found — try another name or Set on map' : 'Type a road, landmark, or area'}
+              {query.trim().length >= 2 ? 'No place found in this area — try another name or Set on map' : 'Nearby Kaveripattinam places'}
             </div>
           )}
           {places.map((place) => (
@@ -90,6 +102,11 @@ export default function LocationSearch({
               }}
             >
               <b>{place.name}</b>
+              <span>
+                {[place.area, place.distanceKm != null ? `${place.distanceKm} km` : null, place.outsideLocalArea ? 'Outside local area' : null]
+                  .filter(Boolean)
+                  .join(' • ')}
+              </span>
               {place.address && place.address !== place.name ? <span>{place.address}</span> : null}
             </button>
           ))}

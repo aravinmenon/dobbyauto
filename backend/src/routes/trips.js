@@ -16,6 +16,8 @@ const {
   publicNotifyResult,
 } = require('../services/notifyService');
 const { snapshotForTrip, stopDemoTracking } = require('../services/liveTracking');
+const { assertLocalAreaTrip } = require('../services/placesService');
+const { loadTripInvoice, sendTripInvoice } = require('../services/invoiceService');
 const {
   sanitizeTrip,
   resendTripOtp,
@@ -89,6 +91,11 @@ router.post('/estimate', requireAuth, async (req, res, next) => {
     }
 
     const route = await fareService.getRouteDistanceKm(pickupLat, pickupLng, dropLat, dropLng);
+    try {
+      assertLocalAreaTrip(tripType, route.distanceKm);
+    } catch (err) {
+      return res.status(400).json({ error: err.message });
+    }
     const fare = fareService.calculateFare(config, route.distanceKm, new Date(), {
       rentalHours: req.body?.rentalHours,
     });
@@ -155,6 +162,11 @@ router.post('/', requireAuth, requireRole('customer'), async (req, res, next) =>
     }
 
     const route = await fareService.getRouteDistanceKm(d.pickupLat, d.pickupLng, d.dropLat, d.dropLng);
+    try {
+      assertLocalAreaTrip(d.tripType, route.distanceKm);
+    } catch (err) {
+      return res.status(400).json({ error: err.message });
+    }
     const fare = fareService.calculateFare(config, route.distanceKm, new Date(), { rentalHours: d.rentalHours });
     const rawFare = fare.estimatedFare;
     const couponEval = d.couponCode ? await evaluateCoupon(d.couponCode, rawFare) : { valid: false, discountAmount: 0 };
@@ -280,7 +292,14 @@ router.post('/', requireAuth, requireRole('customer'), async (req, res, next) =>
       }
     }
 
-    const customerNotify = await notifyPhone(req.user.phone, rideBookedText(trip));
+    const customerRes = await db.query('SELECT id, name, phone, email FROM users WHERE id = $1', [req.user.id]);
+    const customerPhone = customerRes.rows[0]?.phone || req.user.phone || d.riderPhone;
+    const customerNotify = customerPhone
+      ? await notifyPhone(customerPhone, rideBookedText(trip), {
+          email: customerRes.rows[0]?.email,
+          emailSubject: 'TN Ride booking created',
+        })
+      : { sms: { ok: false }, whatsapp: { ok: false }, email: { ok: false } };
 
     return res.status(201).json({
       trip: sanitizeTrip(trip, { role: 'customer' }),
@@ -428,10 +447,14 @@ router.post('/:id/resend-otp', requireAuth, requireRole('customer'), async (req,
       });
     }
 
+    const customerRes = await db.query('SELECT phone, email FROM users WHERE id = $1', [req.user.id]);
+    const customerPhone = customerRes.rows[0]?.phone || req.user.phone || trip.rider_phone;
     const customerAlert = publicNotifyResult(
-      await notifyPhone(req.user.phone, tripOtpText(resent.otp), {
+      await notifyPhone(customerPhone, tripOtpText(resent.otp), {
         otp: resent.otp,
         otpExpiryMinutes: 1440,
+        email: customerRes.rows[0]?.email,
+        emailSubject: 'TN Ride trip OTP',
       })
     );
 
@@ -561,59 +584,49 @@ router.get('/:id/status-history', requireAuth, async (req, res, next) => {
   }
 });
 
+function canAccessTrip(user, trip) {
+  return user.role === 'admin' || trip.customer_id === user.id || trip.driver_id === user.id;
+}
+
 // Get structured trip invoice
 router.get('/:id/invoice', requireAuth, async (req, res, next) => {
   try {
-    const { rows } = await db.query('SELECT * FROM trips WHERE id = $1', [req.params.id]);
-    const trip = rows[0];
-    if (!trip) return res.status(404).json({ error: 'Trip not found' });
-    if (
-      req.user.role !== 'admin' &&
-      trip.customer_id !== req.user.id &&
-      trip.driver_id !== req.user.id
-    ) {
+    const loaded = await loadTripInvoice(req.params.id);
+    if (!loaded) return res.status(404).json({ error: 'Trip not found' });
+    if (!canAccessTrip(req.user, loaded.trip)) {
       return res.status(403).json({ error: 'Forbidden' });
     }
+    const { text, html, share, ...invoice } = loaded.invoice;
+    return res.json({ invoice: { ...invoice, text, share } });
+  } catch (err) {
+    return next(err);
+  }
+});
 
-    const custRes = await db.query('SELECT id, name, phone FROM users WHERE id = $1', [trip.customer_id]);
-    const drvRes = trip.driver_id
-      ? await db.query('SELECT id, name, phone FROM users WHERE id = $1', [trip.driver_id])
-      : { rows: [] };
-    const drvProfRes = trip.driver_id
-      ? await db.query('SELECT * FROM drivers WHERE user_id = $1', [trip.driver_id])
-      : { rows: [] };
+router.post('/:id/invoice/send', requireAuth, async (req, res, next) => {
+  try {
+    const loaded = await loadTripInvoice(req.params.id);
+    if (!loaded) return res.status(404).json({ error: 'Trip not found' });
+    if (!canAccessTrip(req.user, loaded.trip)) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+    const parsed = z
+      .object({
+        email: z.string().email().optional().or(z.literal('')),
+        channels: z.array(z.enum(['email', 'sms', 'whatsapp'])).optional(),
+      })
+      .safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid invoice send request' });
 
-    const subtotal = Number(trip.final_fare || trip.estimated_fare || 0) + Number(trip.discount_amount || 0);
-    const discount = Number(trip.discount_amount || 0);
-    const total = Math.max(0, subtotal - discount) + Number(trip.tip_amount || 0);
-
+    const sent = await sendTripInvoice(req.params.id, {
+      email: parsed.data.email || req.user.email,
+      channels: parsed.data.channels,
+    });
     return res.json({
-      invoice: {
-        invoiceNumber: trip.invoice_number || `INV-${String(trip.id).slice(0, 8).toUpperCase()}`,
-        issuedAt: trip.completed_at || trip.created_at,
-        tripId: trip.id,
-        status: trip.status,
-        vehicleType: trip.vehicle_type,
-        tripType: trip.trip_type,
-        pickupAddress: trip.pickup_address,
-        dropAddress: trip.drop_address,
-        distanceKm: Number(trip.estimated_km || 0),
-        paymentMethod: trip.payment_method,
-        couponCode: trip.coupon_code || null,
-        subtotal,
-        discount,
-        tipAmount: Number(trip.tip_amount || 0),
-        total,
-        currency: 'INR',
-        customer: custRes.rows[0] || null,
-        driver: drvRes.rows[0]
-          ? {
-              ...drvRes.rows[0],
-              vehicleNumber: drvProfRes.rows[0]?.vehicle_number || null,
-              vehicleModel: drvProfRes.rows[0]?.vehicle_model || null,
-            }
-          : null,
-      },
+      ok: true,
+      delivered: sent.delivered,
+      invoiceNumber: sent.send.invoiceNumber,
+      send: sent.send,
     });
   } catch (err) {
     return next(err);

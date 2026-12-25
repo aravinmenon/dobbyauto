@@ -23,6 +23,11 @@ const REGIONAL_PLACES = [
   { id: 'salem', nameEn: 'Salem New Bus Stand', nameTa: 'சேலம் புதிய பேருந்து நிலையம்', lat: 11.6691, lng: 78.1369 },
   { id: 'bangalore', nameEn: 'Bengaluru Silk Board', nameTa: 'பெங்களூரு சில்க் போர்டு', lat: 12.9177, lng: 77.6238 },
   { id: 'chennai', nameEn: 'Chennai Koyambedu', nameTa: 'சென்னை கோயம்பேடு', lat: 13.0694, lng: 80.1948 },
+  { id: 'hogenakkal', nameEn: 'Hogenakkal Falls', nameTa: 'ஒகேனக்கல் அருவி', lat: 12.1186, lng: 77.7766 },
+  { id: 'coimbatore', nameEn: 'Coimbatore Gandhipuram', nameTa: 'கோயம்புத்தூர் காந்திபுரம்', lat: 11.0183, lng: 76.9725 },
+  { id: 'kgisl', nameEn: 'KGISL Campus Coimbatore', nameTa: 'கேஜிஐஎஸ்எல் வளாகம் கோயம்புத்தூர்', lat: 11.0824, lng: 76.9979 },
 ];
 
-module.exports = { LANDMARKS, REGIONAL_PLACES };
+const LOCAL_AREA_KM = 35;
+
+module.exports = { LANDMARKS, REGIONAL_PLACES, LOCAL_AREA_KM };

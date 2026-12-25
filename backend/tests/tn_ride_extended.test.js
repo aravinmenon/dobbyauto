@@ -84,6 +84,15 @@ test('TN RIDE extended features: home-data, coupon, sedan booking, invoice, driv
     });
     assert.equal(invRes.status, 200);
     assert.ok(invRes.data.invoice.invoiceNumber.startsWith('INV-'));
+    assert.ok(invRes.data.invoice.share.mailtoLink.startsWith('mailto:'));
+
+    const sendInv = await jsonReq(baseUrl, `/api/v1/trips/${bookRes.data.trip.id}/invoice/send`, {
+      method: 'POST',
+      token: custToken,
+      body: { channels: ['email'] },
+    });
+    assert.equal(sendInv.status, 200);
+    assert.equal(sendInv.data.send.email.ok, true);
 
     const drvLogin = await jsonReq(baseUrl, '/api/v1/auth/login', {
       method: 'POST',

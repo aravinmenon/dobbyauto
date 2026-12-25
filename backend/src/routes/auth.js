@@ -8,6 +8,7 @@ const env = require('../config/env');
 const { requireAuth } = require('../middleware/auth');
 const catalogService = require('../services/catalogService');
 const { notifyPhone, publicNotifyResult, providerStatus } = require('../services/notifyService');
+const { isValidEmail, normalizeEmail } = require('../services/emailService');
 
 const router = express.Router();
 
@@ -35,9 +36,9 @@ function requireLiveOtpDelivery() {
 function otpDeliveryError(notify) {
   const raw = `${notify.sms?.error || ''} ${notify.whatsapp?.error || ''}`.trim();
   if (/credit is insufficient/i.test(raw) || /100 INR/i.test(raw) || /No enabled device/i.test(raw)) {
-    return 'Could not send live OTP. Add Textplate credits, recharge Fast2SMS with Rs.100, or connect an Android SMS phone.';
+    return 'Could not send live OTP. Add Textplate credits, recharge Fast2SMS with Rs.100, connect an Android SMS phone, or add SMTP email to send a free OTP.';
   }
-  return raw || 'Live OTP delivery failed. Add SMS or WhatsApp API keys.';
+  return raw || 'Live OTP delivery failed. Add SMS, WhatsApp, or SMTP email settings.';
 }
 
 function testOtpPayload(otp, phone, notify) {
@@ -64,11 +65,19 @@ router.post('/send-otp', async (req, res) => {
   otpStore.set(phone, { otp, expiresAt: Date.now() + 5 * 60 * 1000 });
 
   const text = `Your TN Ride OTP is ${otp}. Valid for 5 minutes.`;
-  const notify = await notifyPhone(phone, text, { otp, otpExpiryMinutes: 5 });
+  const requestedEmail = isValidEmail(req.body?.email) ? normalizeEmail(req.body.email) : '';
+  const userRes = await db.query('SELECT * FROM users WHERE phone = $1', [phone]);
+  const email = requestedEmail || userRes.rows[0]?.email || '';
+  const notify = await notifyPhone(phone, text, {
+    otp,
+    otpExpiryMinutes: 5,
+    email,
+    emailSubject: 'TN Ride login OTP',
+  });
 
   const status = providerStatus();
-  const liveDelivered = notify.liveSms || notify.liveWhatsApp;
-  const delivered = notify.sms.ok || notify.whatsapp.ok;
+  const liveDelivered = notify.liveSms || notify.liveWhatsApp || notify.liveEmail;
+  const delivered = notify.sms.ok || notify.whatsapp.ok || notify.email?.ok;
   if (requireLiveOtpDelivery() && !liveDelivered) {
     otpStore.delete(phone);
     return res.status(502).json({
@@ -84,6 +93,7 @@ router.post('/send-otp', async (req, res) => {
   const liveBits = [
     notify.liveSms ? 'SMS' : null,
     notify.liveWhatsApp ? 'WhatsApp' : null,
+    notify.liveEmail ? 'Email' : null,
   ].filter(Boolean);
 
   return res.json({
@@ -92,6 +102,8 @@ router.post('/send-otp', async (req, res) => {
     whatsappProvider: notify.whatsapp.provider,
     liveSms: notify.liveSms,
     liveWhatsApp: notify.liveWhatsApp,
+    liveEmail: notify.liveEmail,
+    emailSent: Boolean(notify.email?.ok),
     phone,
     message: liveBits.length
       ? `4-digit OTP sent to +91 ${phone} by ${liveBits.join(' and ')}`
@@ -121,6 +133,8 @@ function signToken(user) {
 
 function needsProfile(user) {
   if (!user || user.role !== 'customer') return false;
+  const phone = String(user.phone || '').replace(/\D/g, '').slice(-10);
+  if (phone.length !== 10) return true;
   if (user.profile_completed) return false;
   const name = String(user.name || '').trim();
   return !name || name === 'User' || name === 'Rider';
@@ -280,7 +294,7 @@ router.post('/social', async (req, res, next) => {
 
     if (!user) {
       const cleanPhone = profile.phone && profile.phone.length === 10 ? profile.phone : null;
-      const profileCompleted = Boolean(profile.name && profile.name !== 'User');
+      const profileCompleted = Boolean(profile.name && profile.name !== 'User' && cleanPhone);
       const inserted = await db.query(
         `INSERT INTO users (name, phone, email, role, language, auth_provider, provider_user_id, avatar_url, profile_completed)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
@@ -499,6 +513,7 @@ router.patch('/profile', requireAuth, async (req, res, next) => {
       .object({
         name: z.string().min(2).max(100),
         email: z.string().email().max(150).optional().or(z.literal('')),
+        phone: z.string().max(15).optional().or(z.literal('')),
         emergencyContact: z.string().max(15).optional().or(z.literal('')),
         home: placeSchema,
         work: placeSchema,
@@ -512,11 +527,24 @@ router.patch('/profile', requireAuth, async (req, res, next) => {
     if (parsed.data.emergencyContact && emergency.length !== 10) {
       return res.status(400).json({ error: 'Enter a valid 10-digit emergency contact' });
     }
+    const nextPhone = String(parsed.data.phone || '').replace(/\D/g, '').slice(-10);
+    if (parsed.data.phone && nextPhone.length !== 10) {
+      return res.status(400).json({ error: 'Enter a valid 10-digit mobile number' });
+    }
+    if (nextPhone.length === 10) {
+      const taken = await db.query('SELECT id FROM users WHERE phone = $1 AND id <> $2 LIMIT 1', [
+        nextPhone,
+        req.user.id,
+      ]);
+      if (taken.rows[0]) {
+        return res.status(409).json({ error: 'This mobile number is already used by another account' });
+      }
+    }
 
     const home = parsed.data.home || null;
     const work = parsed.data.work || null;
     const { rows } = await db.query(
-      `UPDATE users SET name = $1, email = $2, emergency_contact = $3, profile_completed = TRUE,
+      `UPDATE users SET name = $1, email = $2, emergency_contact = $3, phone = COALESCE($11, phone), profile_completed = TRUE,
               home_address = $4, home_lat = $5, home_lng = $6,
               work_address = $7, work_lat = $8, work_lng = $9
        WHERE id = $10
@@ -532,10 +560,14 @@ router.patch('/profile', requireAuth, async (req, res, next) => {
         work?.lat ?? null,
         work?.lng ?? null,
         req.user.id,
+        nextPhone.length === 10 ? nextPhone : null,
       ]
     );
     if (!rows[0]) return res.status(404).json({ error: 'User not found' });
-    return res.json({ user: publicUser(rows[0]), needsProfile: false });
+    if (needsProfile(rows[0])) {
+      return res.status(400).json({ error: 'Add your 10-digit mobile number to finish the account' });
+    }
+    return res.json({ token: signToken(rows[0]), user: publicUser(rows[0]), needsProfile: false });
   } catch (err) {
     return next(err);
   }
@@ -612,13 +644,18 @@ router.delete('/favourites/:id', requireAuth, async (req, res, next) => {
 router.post('/admin-forgot', async (req, res) => {
   const phone = normalizePhone(req.body?.phone);
   if (phone.length !== 10) return res.status(400).json({ error: 'Enter a valid 10-digit mobile number' });
-  const { rows } = await db.query(`SELECT id FROM users WHERE phone = $1 AND role = 'admin'`, [phone]);
+  const { rows } = await db.query(`SELECT id, email FROM users WHERE phone = $1 AND role = 'admin'`, [phone]);
   if (!rows[0]) return res.status(404).json({ error: 'Admin account not found' });
   const otp = allowTestOtpBypass() ? '1234' : String(crypto.randomInt(1000, 10000));
   otpStore.set(`reset:${phone}`, { otp, expiresAt: Date.now() + 5 * 60 * 1000 });
-  const sent = await notifyPhone(phone, `TN RIDE admin password reset OTP is ${otp}`, { otp, otpExpiryMinutes: 5 });
-  const liveDelivered = sent.liveSms || sent.liveWhatsApp;
-  const delivered = sent.sms.ok || sent.whatsapp.ok;
+  const sent = await notifyPhone(phone, `TN RIDE admin password reset OTP is ${otp}`, {
+    otp,
+    otpExpiryMinutes: 5,
+    email: rows[0].email,
+    emailSubject: 'TN Ride admin reset OTP',
+  });
+  const liveDelivered = sent.liveSms || sent.liveWhatsApp || sent.liveEmail;
+  const delivered = sent.sms.ok || sent.whatsapp.ok || sent.email?.ok;
   if ((requireLiveOtpDelivery() && !liveDelivered) || !delivered) {
     otpStore.delete(`reset:${phone}`);
     return res.status(502).json({

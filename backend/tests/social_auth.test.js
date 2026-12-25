@@ -43,6 +43,7 @@ test('Google and Facebook social auth authenticate and persist user in DB', asyn
     assert.ok(gData.token);
     assert.equal(gData.user.auth_provider, 'google');
     assert.equal(gData.user.email, 'google.rider@gmail.com');
+    assert.equal(gData.needsProfile, true);
 
     const meRes = await fetch(`${baseUrl}/api/v1/auth/me`, {
       headers: { Authorization: `Bearer ${gData.token}` },

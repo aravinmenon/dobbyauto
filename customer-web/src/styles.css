@@ -177,6 +177,19 @@ body {
   background: #fffbeb;
   box-shadow: 0 6px 16px rgba(245, 158, 11, 0.18);
 }
+.tn-veh-photo {
+  display: block;
+  margin: 0 auto;
+  object-fit: cover;
+  object-position: center;
+  border-radius: 10px;
+  background: #f3f4f6;
+  pointer-events: none;
+}
+.tn-veh-card .tn-veh-photo {
+  width: 78px;
+  height: 52px;
+}
 .tn-bottom-nav {
   position: sticky;
   bottom: 0;
@@ -211,14 +224,19 @@ body {
   100% { transform: scale(1.9); opacity: 0; }
 }
 .tn-radar {
-  width: 56px;
-  height: 56px;
+  width: 78px;
+  height: 78px;
   border-radius: 50%;
   background: #fef08a;
   display: grid;
   place-items: center;
   position: relative;
   margin: 0 auto;
+}
+.tn-radar .tn-veh-photo {
+  width: 58px;
+  height: 40px;
+  border-radius: 8px;
 }
 .tn-radar::after {
   content: '';

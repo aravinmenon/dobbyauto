@@ -9,7 +9,11 @@ router.get('/config', (_req, res) => {
 
 router.get('/search', async (req, res, next) => {
   try {
-    const places = await searchPlaces(req.query.q, req.query.lang);
+    const places = await searchPlaces(req.query.q, req.query.lang, {
+      lat: req.query.lat,
+      lng: req.query.lng,
+      tripType: req.query.tripType,
+    });
     return res.json({ places });
   } catch (err) {
     return next(err);

@@ -406,6 +406,9 @@ async function demoQuery(text, params = []) {
   if (sql.startsWith('SELECT * FROM users WHERE phone = $1')) {
     return { rows: state.users.filter((u) => u.phone === params[0]) };
   }
+  if (sql.startsWith('SELECT id FROM users WHERE phone = $1 AND id <> $2 LIMIT 1')) {
+    return { rows: state.users.filter((u) => u.phone === params[0] && u.id !== params[1]).slice(0, 1).map((u) => ({ id: u.id })) };
+  }
   if (sql.startsWith('SELECT * FROM users WHERE auth_provider = $1 AND provider_user_id = $2')) {
     return { rows: state.users.filter((u) => (u.auth_provider || 'phone') === params[0] && u.provider_user_id === params[1]) };
   }
@@ -522,12 +525,13 @@ async function demoQuery(text, params = []) {
     if (u) u.emergency_contact = params[0];
     return { rows: u ? [u] : [] };
   }
-  if (sql.startsWith('UPDATE users SET name = $1, email = $2, emergency_contact = $3, profile_completed = TRUE')) {
+  if (sql.startsWith('UPDATE users SET name = $1, email = $2, emergency_contact = $3, phone = COALESCE($11, phone), profile_completed = TRUE')) {
     const u = state.users.find((x) => x.id === params[9]);
     if (u) {
       u.name = params[0];
       u.email = params[1];
       u.emergency_contact = params[2];
+      if (params[10]) u.phone = params[10];
       u.profile_completed = true;
       u.home_address = params[3];
       u.home_lat = params[4];
@@ -568,11 +572,14 @@ async function demoQuery(text, params = []) {
         })),
     };
   }
-  if (sql.startsWith('SELECT id, name, phone FROM users WHERE id = $1')) {
+  if (
+    sql.startsWith('SELECT id, name, phone FROM users WHERE id = $1') ||
+    sql.startsWith('SELECT id, name, phone, email FROM users WHERE id = $1')
+  ) {
     return {
       rows: state.users
         .filter((u) => u.id === params[0])
-        .map((u) => ({ id: u.id, name: u.name, phone: u.phone })),
+        .map((u) => ({ id: u.id, name: u.name, phone: u.phone, email: u.email || null })),
     };
   }
 

@@ -52,6 +52,7 @@ function LiveMap({ trip, driverLocation }) {
 export default function App() {
   const [lang, setLang] = useState(() => localStorage.getItem('dobby_drv_lang') || 'en');
   const [phone, setPhone] = useState('9111111111');
+  const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [socialConfig, setSocialConfig] = useState({ googleClientId: null, facebookAppId: null, googleEnabled: false, facebookEnabled: false, demoSocialLogin: true });
   const [socialPrompt, setSocialPrompt] = useState(null);
@@ -183,8 +184,8 @@ export default function App() {
   async function sendOtp() {
     setError('');
     try {
-      const res = await apiRequest('/auth/send-otp', { method: 'POST', body: { phone } });
-      const channels = [res.liveSms ? 'SMS' : null, res.liveWhatsApp ? 'WhatsApp' : null].filter(Boolean);
+      const res = await apiRequest('/auth/send-otp', { method: 'POST', body: { phone, email: email.trim() || undefined } });
+      const channels = [res.liveSms ? 'SMS' : null, res.liveWhatsApp ? 'WhatsApp' : null, res.liveEmail ? 'Email' : null].filter(Boolean);
       setNote(
         channels.length
           ? `OTP sent to +91 ${phone} by ${channels.join(' and ')}`
@@ -459,6 +460,10 @@ export default function App() {
               <label style={{ fontSize: 12, fontWeight: 700 }}>
                 {s.mobile}
                 <input className="input" style={{ marginTop: 4 }} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="9111111111" />
+              </label>
+              <label style={{ fontSize: 12, fontWeight: 700 }}>
+                Email for free OTP (optional)
+                <input className="input" style={{ marginTop: 4 }} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="driver@email.com" />
               </label>
               <button type="button" className="btn outline" onClick={sendOtp}>{s.getOtp}</button>
               <label style={{ fontSize: 12, fontWeight: 700 }}>

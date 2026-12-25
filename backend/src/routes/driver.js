@@ -20,6 +20,7 @@ const {
   rideCompletedText,
   publicNotifyResult,
 } = require('../services/notifyService');
+const { sendTripInvoice } = require('../services/invoiceService');
 const { startDemoTracking, stopDemoTracking, updateDriverLiveLocation, snapshotForTrip } = require('../services/liveTracking');
 const { sanitizeTrip, issueTripOtp, verifyTripOtp } = require('../services/tripOtpService');
 
@@ -249,7 +250,7 @@ router.post('/trips/:id/accept', async (req, res, next) => {
        FROM users u JOIN drivers d ON d.user_id = u.id WHERE u.id = $1`,
       [req.user.id]
     );
-    const custInfo = await db.query('SELECT fcm_token, language, phone, name FROM users WHERE id = $1', [
+    const custInfo = await db.query('SELECT fcm_token, language, phone, email, name FROM users WHERE id = $1', [
       trip.customer_id,
     ]);
     const customer = custInfo.rows[0] || {};
@@ -279,6 +280,8 @@ router.post('/trips/:id/accept', async (req, res, next) => {
         await notifyPhone(customer.phone, tripOtpText(issued.otp), {
           otp: issued.otp,
           otpExpiryMinutes: 1440,
+          email: customer.email,
+          emailSubject: 'TN Ride trip OTP',
         })
       );
       customerAlert = { details: detailsAlert, otp: otpAlert };
@@ -466,11 +469,23 @@ router.post('/trips/:id/complete', async (req, res, next) => {
       dropAddress: result.drop_address,
     });
 
-    const custInfo = await db.query('SELECT phone FROM users WHERE id = $1', [result.customer_id]);
-    if (custInfo.rows[0]?.phone) await notifyPhone(custInfo.rows[0].phone, rideCompletedText(result));
+    const custInfo = await db.query('SELECT phone, email FROM users WHERE id = $1', [result.customer_id]);
+    if (custInfo.rows[0]?.phone) {
+      await notifyPhone(custInfo.rows[0].phone, rideCompletedText(result), {
+        email: custInfo.rows[0].email,
+        emailSubject: 'TN Ride trip completed',
+      });
+    }
     if (req.user.phone) await notifyPhone(req.user.phone, rideCompletedText(result));
+    const invoiceSend = await sendTripInvoice(result.id).catch((err) => ({
+      delivered: false,
+      error: err.message,
+    }));
 
-    return res.json({ trip: sanitizeTrip(result, { role: 'driver' }) });
+    return res.json({
+      trip: sanitizeTrip(result, { role: 'driver' }),
+      invoiceSend: invoiceSend.send || invoiceSend,
+    });
   } catch (err) {
     return next(err);
   }

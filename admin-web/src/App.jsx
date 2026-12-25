@@ -31,8 +31,8 @@ export default function App() {
   const [tab, setTab] = useState('dashboard');
 
   // Login form
-  const [phone, setPhone] = useState('9000000001');
-  const [password, setPassword] = useState('admin1234');
+  const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
   const [loginErr, setLoginErr] = useState('');
 
   // Data states
@@ -244,7 +244,7 @@ export default function App() {
           </div>
           <h2 style={{ margin: '8px 0 4px' }}>Secure admin login</h2>
           <p style={{ color: '#64748b', fontSize: 13, marginBottom: 18 }}>
-            Demo credentials: <code>9000000001</code> / <code>admin1234</code>
+            Sign in with the admin mobile number and password.
           </p>
           {loginErr && (
             <div style={{ background: '#fee2e2', color: '#991b1b', padding: 10, borderRadius: 8, marginBottom: 12, fontSize: 13 }}>

@@ -45,7 +45,7 @@ function sanitizeTrip(trip, { role } = {}) {
     ride_otp: otp,
     ...safe
   } = trip;
-  if (role === 'customer' && isMockNotify() && otp) {
+  if (role === 'customer' && otp && !trip.ride_otp_used) {
     return { ...safe, ride_otp: otp };
   }
   return safe;
@@ -55,7 +55,6 @@ async function issueTripOtp(tripId, { resendCount = 0 } = {}) {
   const otp = generateTripOtp();
   const hash = await hashOtp(otp);
   const expiresAt = expiresAtFromNow();
-  const storedOtp = isMockNotify() ? otp : null;
   const { rows } = await db.query(
     `UPDATE trips SET
        ride_otp = $1,
@@ -68,7 +67,7 @@ async function issueTripOtp(tripId, { resendCount = 0 } = {}) {
        ride_otp_last_sent_at = NOW()
      WHERE id = $5
      RETURNING *`,
-    [storedOtp, hash, expiresAt, resendCount, tripId]
+    [otp, hash, expiresAt, resendCount, tripId]
   );
   return { trip: rows[0], otp };
 }
