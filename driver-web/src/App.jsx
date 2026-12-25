@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import L from 'leaflet';
-import { apiRequest, SOCKET_URL, apkDownloadUrl, setupSocialUrl } from './api';
+import { apiRequest, SOCKET_URL, apkDownloadUrl, setupSocialUrl, adsWatchUrl } from './api';
 import { STRINGS } from './i18n';
 import { SocialLinks } from './components/SocialLinks';
+import { BusinessAds } from './components/BusinessAds';
 
 function LiveMap({ trip, driverLocation }) {
   const ref = useRef(null);
@@ -69,6 +70,7 @@ export default function App() {
     youtubeReady: false,
   });
   const [socialPrompt, setSocialPrompt] = useState(null);
+  const [businessAds, setBusinessAds] = useState([]);
   const [token, setToken] = useState(() => localStorage.getItem('dobby_drv_token') || '');
   const [tab, setTab] = useState('home'); // home | requests | trips | earnings | profile
 
@@ -226,6 +228,7 @@ export default function App() {
 
   useEffect(() => {
     apiRequest('/auth/social-config').then(setSocialConfig).catch(() => {});
+    apiRequest('/public/ads').then((res) => setBusinessAds(res.ads || [])).catch(() => {});
   }, []);
 
   async function completeSocialAuth(payload) {
@@ -500,6 +503,7 @@ export default function App() {
                 </button>
               </div>
 
+              <BusinessAds ads={businessAds} watchUrl={adsWatchUrl()} />
               <SocialLinks social={socialConfig} setupUrl={setupSocialUrl()} />
 
               {socialPrompt && (
@@ -616,6 +620,7 @@ export default function App() {
                 {s.viewRequests} ({openTrips.length})
               </button>
             </div>
+            <BusinessAds ads={businessAds} watchUrl={adsWatchUrl()} />
           </div>
         )}
 

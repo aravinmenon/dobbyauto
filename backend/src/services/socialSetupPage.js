@@ -70,11 +70,12 @@ function socialSetupPageHtml() {
       <h2>2. Instagram</h2>
       ${statusLine(social.instagramReady, `Saved profile: ${escapeHtml(social.instagramUrl)}`, 'No Instagram URL saved yet.')}
       <ol>
-        <li>Open <a href="${escapeHtml(social.create.instagram)}" target="_blank" rel="noreferrer">instagram.com</a> and create <b>tnride</b> or <b>tnride.kaveripattinam</b>.</li>
+        <li>Open <a href="${escapeHtml(social.create.instagram)}" target="_blank" rel="noreferrer">instagram.com</a> and create <b>tnride.kaveripattinam</b>. The username <b>tnride</b> is not available.</li>
         <li>Switch to a professional account: Settings → Account type → Professional.</li>
         <li>Connect it to the TN Ride Facebook page in Meta Business Suite.</li>
-        <li>Copy the profile URL, for example <code>https://www.instagram.com/tnride</code>.</li>
+        <li>Copy the profile URL, for example <code>https://www.instagram.com/tnride.kaveripattinam</code>.</li>
         <li>Set <code>INSTAGRAM_URL=</code> that link.</li>
+        <li>Post the ad images from <a href="/ads">/ads</a> with the matching Instagram captions.</li>
       </ol>
       <p>Instagram is used for follow and share. Rider login stays on mobile OTP, Google, and Facebook.</p>
     </div>
@@ -127,11 +128,26 @@ function socialSetupPageHtml() {
     </div>
 
     <div class="card">
+      <h2>7. Free business ads on other social media</h2>
+      <p>TN Ride shows free in-app ads and a public watch page. Share those ads on WhatsApp, X, Telegram, and LinkedIn at no cost.</p>
+      <ol>
+        <li>Open <a href="/ads">/ads</a> and watch the rotating TN Ride ads.</li>
+        <li>Use Share this ad to post on Facebook, WhatsApp, X, Telegram, and LinkedIn.</li>
+        <li>Create WhatsApp Channel, X, Telegram, and LinkedIn pages, then save the URLs.</li>
+      </ol>
+      <a class="btn gold" href="/ads">Watch TN Ride ads</a>
+    </div>
+
+    <div class="card">
       <h2>Save the links</h2>
       <p>Add these to <code>backend/.env</code> after you create the pages:</p>
       <pre>FACEBOOK_PAGE_URL=
 INSTAGRAM_URL=
 YOUTUBE_URL=
+WHATSAPP_CHANNEL_URL=
+X_URL=
+TELEGRAM_URL=
+LINKEDIN_URL=
 FACEBOOK_APP_ID=
 FACEBOOK_APP_SECRET=
 GOOGLE_CLIENT_ID=

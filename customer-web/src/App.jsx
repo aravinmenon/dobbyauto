@@ -23,12 +23,13 @@ import {
   Car,
   User,
 } from 'lucide-react';
-import { apiRequest, SOCKET_URL, apkDownloadUrl, setupSocialUrl } from './api';
+import { apiRequest, SOCKET_URL, apkDownloadUrl, setupSocialUrl, adsWatchUrl } from './api';
 import { STRINGS } from './i18n';
 import BookingMap from './components/BookingMap';
 import LocationSearch from './components/LocationSearch';
 import { TnRideLogo, VehicleIllustration } from './components/TnRideLogo';
 import { SocialLinks, shareRideToSocial, shareRideOnFacebook, copyRideForInstagram } from './components/SocialLinks';
+import { BusinessAds } from './components/BusinessAds';
 
 const VEHICLES = [
   { id: 'auto', label: 'Auto', sub: '₹40+', capacity: '3 Seater' },
@@ -114,7 +115,7 @@ export default function App() {
     youtubeReady: false,
   });
   const [socialPrompt, setSocialPrompt] = useState(null);
-  const [homeData, setHomeData] = useState({ cities: [], travelPackages: [], banners: [], coupons: [] });
+  const [homeData, setHomeData] = useState({ cities: [], travelPackages: [], banners: [], coupons: [], ads: [] });
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [notifications, setNotifications] = useState([]);
@@ -940,6 +941,7 @@ export default function App() {
                 {s.downloadApk}
               </a>
             )}
+            <BusinessAds ads={homeData.ads} title={s.businessAds} watchUrl={adsWatchUrl()} watchLabel={s.watchSocialAds} lang={lang} />
             <SocialLinks social={socialConfig} setupUrl={setupSocialUrl()} title={s.followTnRide} howTo={s.howToSocial} />
           </div>
         ) : (
@@ -1587,6 +1589,8 @@ export default function App() {
                   </button>
                 ))}
               </div>
+
+              <BusinessAds ads={homeData.ads} title={s.businessAds} watchUrl={adsWatchUrl()} watchLabel={s.watchSocialAds} lang={lang} />
 
               {homeData.banners?.length > 0 && (
                 <div className="tn-hscroll">

@@ -4,7 +4,8 @@ Tamil Nadu taxi booking and travel management platform with Customer, Driver, an
 
 Full installation, test accounts, and the ride test flow: [docs/INSTALL.md](docs/INSTALL.md).  
 API reference: [docs/api-documentation.md](docs/api-documentation.md).  
-Create Facebook, Instagram, and YouTube: [docs/SOCIAL.md](docs/SOCIAL.md) or http://localhost:4000/setup/social.
+Create Facebook, Instagram, and YouTube: [docs/SOCIAL.md](docs/SOCIAL.md) or http://localhost:4000/setup/social.  
+Watch free TN Ride business ads: http://localhost:4000/ads or https://dobbyauto.onrender.com/ads.
 
 ## Local demo
 

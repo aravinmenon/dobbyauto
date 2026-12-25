@@ -17,6 +17,8 @@ const { providerStatus } = require('./services/notifyService');
 const catalogService = require('./services/catalogService');
 const { publicSocialLinks } = require('./config/socialLinks');
 const { socialSetupPageHtml } = require('./services/socialSetupPage');
+const { publicBusinessAds } = require('./config/businessAds');
+const { adsPageHtml } = require('./services/adsPage');
 
 const app = express();
 
@@ -69,7 +71,7 @@ app.get('/api/v1/landmarks', (_req, res) => {
 app.get('/api/v1/public/home-data', async (_req, res, next) => {
   try {
     const data = await catalogService.getHomeData();
-    res.json({ ...data, landmarks: LANDMARKS, social: publicSocialLinks() });
+    res.json({ ...data, landmarks: LANDMARKS, social: publicSocialLinks(), ads: publicBusinessAds().ads });
   } catch (err) {
     next(err);
   }
@@ -82,6 +84,16 @@ app.get('/api/v1/public/social', (_req, res) => {
 app.get('/setup/social', (_req, res) => {
   res.type('html').send(socialSetupPageHtml());
 });
+
+app.get('/api/v1/public/ads', (_req, res) => {
+  res.json(publicBusinessAds());
+});
+
+app.get('/ads', (_req, res) => {
+  res.type('html').send(adsPageHtml());
+});
+
+app.use('/ads/creatives', express.static(path.join(__dirname, '..', 'ads')));
 
 app.use('/api/v1/places', placesRoutes);
 app.use('/api/v1/auth', authRoutes);
@@ -137,6 +149,8 @@ app.get('/download', (_req, res) => {
         <a href="${publicSocialLinks().youtubeUrl || '/setup/social'}" style="background:#FF0000;color:#fff">${publicSocialLinks().youtubeReady ? 'YouTube' : 'Create YouTube'}</a>
       </div>
       <p style="margin:0;font-size:12px"><a href="/setup/social" style="display:inline;padding:0;background:none;color:#b45309">How to create Facebook, Instagram, and YouTube</a></p>
+      <p style="margin:8px 0 0;font-weight:800">Free business ads</p>
+      <a class="gold" href="/ads">Watch TN Ride social media ads</a>
     </div>
   </body>
 </html>`);
@@ -173,7 +187,7 @@ if (fs.existsSync(path.join(adminDist, 'index.html'))) {
 if (fs.existsSync(path.join(customerDist, 'index.html'))) {
   app.use(express.static(customerDist));
   app.get('*', (req, res, next) => {
-    if (req.path.startsWith('/api') || req.path.startsWith('/notify') || req.path.startsWith('/setup') || req.path.startsWith('/downloads') || req.path === '/download' || req.path === '/health') {
+    if (req.path.startsWith('/api') || req.path.startsWith('/notify') || req.path.startsWith('/setup') || req.path.startsWith('/ads') || req.path.startsWith('/downloads') || req.path === '/download' || req.path === '/health') {
       return next();
     }
     return res.sendFile(path.join(customerDist, 'index.html'));

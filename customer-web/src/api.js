@@ -25,6 +25,11 @@ export function setupSocialUrl() {
   return `${origin}/setup/social`;
 }
 
+export function adsWatchUrl() {
+  const origin = isNativeApp() ? LIVE_ORIGIN : isLocalHost() ? 'http://localhost:4000' : window.location.origin;
+  return `${origin}/ads`;
+}
+
 export async function apiRequest(path, { method = 'GET', token, body } = {}) {
   const res = await fetch(`${API_BASE}${path}`, {
     method,

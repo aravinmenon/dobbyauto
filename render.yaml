@@ -100,3 +100,11 @@ services:
         sync: false
       - key: YOUTUBE_URL
         sync: false
+      - key: WHATSAPP_CHANNEL_URL
+        sync: false
+      - key: X_URL
+        sync: false
+      - key: TELEGRAM_URL
+        sync: false
+      - key: LINKEDIN_URL
+        sync: false

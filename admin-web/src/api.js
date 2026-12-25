@@ -11,6 +11,10 @@ export function setupSocialUrl() {
   return `${SOCKET_URL}/setup/social`;
 }
 
+export function adsWatchUrl() {
+  return `${SOCKET_URL}/ads`;
+}
+
 export async function apiRequest(path, { method = 'GET', token, body } = {}) {
   const res = await fetch(`${API_BASE}${path}`, {
     method,

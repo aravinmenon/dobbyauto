@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 1080 1080">
+  <rect width="1080" height="1080" fill="#171717"/>
+  <text x="80" y="180" font-family="Arial, sans-serif" font-size="42" font-weight="700" fill="#FFD000">TN RIDE DRIVER</text>
+  <text x="80" y="360" font-family="Arial, sans-serif" font-size="78" font-weight="800" fill="#FFFFFF">Drive with</text>
+  <text x="80" y="460" font-family="Arial, sans-serif" font-size="78" font-weight="800" fill="#FFD000">TN Ride</text>
+  <text x="80" y="560" font-family="Arial, sans-serif" font-size="34" fill="#FFFFFF">Accept nearby bookings</text>
+  <text x="80" y="610" font-family="Arial, sans-serif" font-size="34" fill="#FFFFFF">and earn every day</text>
+  <text x="80" y="980" font-family="Arial, sans-serif" font-size="28" fill="#FFD000">dobbyauto.onrender.com/driver</text>
+</svg>

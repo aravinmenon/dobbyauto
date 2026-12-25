@@ -13,10 +13,11 @@ These accounts must be created while you are signed in to Facebook, Instagram, a
 
 ## 2. Instagram
 
-1. Create an Instagram account such as `tnride`
+1. Create Instagram username `tnride.kaveripattinam` (`tnride` is not available)
 2. Switch it to a professional account
 3. Connect it to the TN Ride Facebook page
 4. Set `INSTAGRAM_URL=` the profile URL
+5. Post the ad images from `/ads` with the matching captions
 
 Instagram is for follow and share. Customer and driver login stay on mobile OTP, Google, and Facebook.
 
@@ -40,3 +41,7 @@ Use the same Meta app. Open WhatsApp → API Setup → Generate access token. Co
 ## 6. After saving
 
 Restart the backend. Customer, driver, admin, and `/download` then show Follow buttons for the saved pages.
+
+## 7. Free business ads
+
+Open [http://localhost:4000/ads](http://localhost:4000/ads) or [https://dobbyauto.onrender.com/ads](https://dobbyauto.onrender.com/ads) to watch TN Ride ads and share them on Facebook, Instagram, YouTube, WhatsApp, X, Telegram, and LinkedIn. These are free house ads for the taxi business. Optional page URLs: `WHATSAPP_CHANNEL_URL`, `X_URL`, `TELEGRAM_URL`, `LINKEDIN_URL`.

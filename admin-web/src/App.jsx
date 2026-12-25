@@ -22,7 +22,7 @@ import {
   Settings,
   CreditCard,
 } from 'lucide-react';
-import { apiRequest, SOCKET_URL, setupSocialUrl } from './api';
+import { apiRequest, SOCKET_URL, setupSocialUrl, adsWatchUrl } from './api';
 import LiveMap from './components/LiveMap';
 
 export default function App() {
@@ -1041,6 +1041,7 @@ export default function App() {
             <div>Facebook login: {settings?.social?.facebookLoginEnabled ? 'App ID saved' : 'Create Meta app and add FACEBOOK_APP_ID'}</div>
             <div>WhatsApp Cloud: {settings?.social?.whatsappCloudReady ? 'Token saved' : 'Create token in Meta API Setup'}</div>
             <a href={setupSocialUrl()} target="_blank" rel="noreferrer">How to create Facebook, Instagram, and YouTube</a>
+            <a href={adsWatchUrl()} target="_blank" rel="noreferrer">Watch free TN Ride business ads</a>
           </div>
         )}
       </main>

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 1080 1080">
+  <rect width="1080" height="1080" fill="#FFD000"/>
+  <rect x="0" y="760" width="1080" height="320" fill="#171717"/>
+  <text x="80" y="180" font-family="Arial, sans-serif" font-size="42" font-weight="700" fill="#171717">TN RIDE</text>
+  <text x="80" y="340" font-family="Arial, sans-serif" font-size="72" font-weight="800" fill="#171717">Outstation</text>
+  <text x="80" y="430" font-family="Arial, sans-serif" font-size="72" font-weight="800" fill="#171717">packages</text>
+  <text x="80" y="530" font-family="Arial, sans-serif" font-size="34" fill="#171717">Ooty • Yercaud • Salem • Chennai</text>
+  <text x="80" y="900" font-family="Arial, sans-serif" font-size="48" font-weight="800" fill="#FFD000">Starting ₹2,199</text>
+  <text x="80" y="980" font-family="Arial, sans-serif" font-size="28" fill="#FFFFFF">dobbyauto.onrender.com</text>
+</svg>
