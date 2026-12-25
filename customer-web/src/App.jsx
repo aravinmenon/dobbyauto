@@ -880,8 +880,16 @@ export default function App() {
           </form>
         )}
 
-        <div style={{ textAlign: 'center', fontSize: 11, color: '#6b7280', paddingBottom: 8 }}>
-          By continuing, you agree to our <b>Terms of Service</b> and <b>Privacy Policy</b>
+        <div style={{ textAlign: 'center', fontSize: 11, color: '#6b7280', paddingBottom: 8, display: 'grid', gap: 6 }}>
+          <div>
+            By continuing, you agree to our <b>Terms of Service</b> and <b>Privacy Policy</b>
+          </div>
+          {!window.Capacitor?.isNativePlatform?.() && (
+            <div style={{ display: 'flex', justifyContent: 'center', gap: 14, fontWeight: 700 }}>
+              <a href="/driver" style={{ color: '#111827', textDecoration: 'underline' }}>Driver Login</a>
+              <a href="/admin" style={{ color: '#111827', textDecoration: 'underline' }}>Admin Login</a>
+            </div>
+          )}
         </div>
       </div>
     );

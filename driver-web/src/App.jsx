@@ -46,6 +46,8 @@ export default function App() {
   const [lang, setLang] = useState(() => localStorage.getItem('dobby_drv_lang') || 'en');
   const [phone, setPhone] = useState('9111111111');
   const [otp, setOtp] = useState('1234');
+  const [socialConfig, setSocialConfig] = useState({ googleClientId: null, facebookAppId: null, googleEnabled: false, facebookEnabled: false, demoSocialLogin: true });
+  const [socialPrompt, setSocialPrompt] = useState(null);
   const [token, setToken] = useState(() => localStorage.getItem('dobby_drv_token') || '');
   const [tab, setTab] = useState('home'); // home | requests | trips | earnings | profile
 
@@ -199,6 +201,83 @@ export default function App() {
     } catch (err) {
       setError(err.message);
     }
+  }
+
+  useEffect(() => {
+    apiRequest('/auth/social-config').then(setSocialConfig).catch(() => {});
+  }, []);
+
+  async function completeSocialAuth(payload) {
+    setError('');
+    try {
+      const res = await apiRequest('/auth/social', {
+        method: 'POST',
+        body: { ...payload, role: 'driver', language: lang },
+      });
+      localStorage.setItem('dobby_drv_token', res.token);
+      setToken(res.token);
+      setSocialPrompt(null);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  function handleGoogleLogin() {
+    setError('');
+    if (socialConfig.googleEnabled && socialConfig.googleClientId) {
+      const startGsi = () => {
+        window.google.accounts.id.initialize({
+          client_id: socialConfig.googleClientId,
+          callback: (resp) => completeSocialAuth({ provider: 'google', idToken: resp.credential }),
+        });
+        window.google.accounts.id.prompt();
+      };
+      if (window.google?.accounts?.id) return startGsi();
+      const sEl = document.createElement('script');
+      sEl.src = 'https://accounts.google.com/gsi/client';
+      sEl.async = true;
+      sEl.onload = startGsi;
+      sEl.onerror = () => setError('Could not load Google Sign-In');
+      document.head.appendChild(sEl);
+      return;
+    }
+    if (socialConfig.demoSocialLogin) {
+      setSocialPrompt({ provider: 'google', name: 'Senthil Driver', email: 'driver@gmail.com' });
+      return;
+    }
+    setError('Google login is not configured');
+  }
+
+  function handleFacebookLogin() {
+    setError('');
+    if (socialConfig.facebookEnabled && socialConfig.facebookAppId) {
+      const startFb = () => {
+        window.FB.init({ appId: socialConfig.facebookAppId, cookie: true, xfbml: false, version: 'v19.0' });
+        window.FB.login(
+          (resp) => {
+            if (resp.authResponse?.accessToken) {
+              completeSocialAuth({ provider: 'facebook', accessToken: resp.authResponse.accessToken });
+            } else {
+              setError('Facebook login was cancelled');
+            }
+          },
+          { scope: 'public_profile,email' }
+        );
+      };
+      if (window.FB) return startFb();
+      const sEl = document.createElement('script');
+      sEl.src = 'https://connect.facebook.net/en_US/sdk.js';
+      sEl.async = true;
+      sEl.onload = startFb;
+      sEl.onerror = () => setError('Could not load Facebook Login');
+      document.head.appendChild(sEl);
+      return;
+    }
+    if (socialConfig.demoSocialLogin) {
+      setSocialPrompt({ provider: 'facebook', name: 'Senthil Driver', email: 'driver@fb.com' });
+      return;
+    }
+    setError('Facebook login is not configured');
   }
 
   function logout() {
@@ -360,31 +439,72 @@ export default function App() {
     return (
       <div className="shell">
         <div className="main-scroll" style={{ justifyContent: 'center' }}>
-          <div style={{ textAlign: 'center', marginBottom: 8 }}>
-            <div style={{ display: 'inline-block', background: '#171717', color: '#FFD000', padding: '10px 18px', borderRadius: 16, fontWeight: 900, fontSize: 24 }}>
-              {s.title}
+          <div className="auth-box">
+            <div style={{ textAlign: 'center', marginBottom: 4 }}>
+              <div style={{ display: 'inline-block', background: '#171717', color: '#FFD000', padding: '10px 18px', borderRadius: 16, fontWeight: 900, fontSize: 24 }}>
+                {s.title}
+              </div>
+              <p style={{ color: '#6b7280', fontSize: 13 }}>{s.partner}</p>
             </div>
-            <p style={{ color: '#6b7280', fontSize: 13 }}>{s.partner}</p>
+            {error && <div className="card" style={{ background: '#fee2e2', color: '#991b1b' }}>{error}</div>}
+            {note && <div className="card" style={{ background: '#ecfdf5', color: '#065f46' }}>{note}</div>}
+            <form onSubmit={login} className="card" style={{ display: 'grid', gap: 10 }}>
+              <label style={{ fontSize: 12, fontWeight: 700 }}>
+                {s.mobile}
+                <input className="input" style={{ marginTop: 4 }} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="9111111111" />
+              </label>
+              <button type="button" className="btn outline" onClick={sendOtp}>{s.getOtp}</button>
+              <label style={{ fontSize: 12, fontWeight: 700 }}>
+                {s.otp}
+                <input className="input" style={{ marginTop: 4 }} value={otp} onChange={(e) => setOtp(e.target.value)} placeholder="1234" />
+              </label>
+              <button type="submit" className="btn gold">{s.signIn}</button>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#9ca3af', fontSize: 12, fontWeight: 600 }}>
+                <span style={{ flex: 1, height: 1, background: '#e5e7eb' }} />
+                <span>or continue with</span>
+                <span style={{ flex: 1, height: 1, background: '#e5e7eb' }} />
+              </div>
+
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="button" onClick={handleGoogleLogin} className="btn outline" style={{ flex: 1, borderRadius: 12 }}>
+                  Google
+                </button>
+                <button type="button" onClick={handleFacebookLogin} className="btn" style={{ flex: 1, borderRadius: 12, background: '#1877F2', color: '#fff' }}>
+                  Facebook
+                </button>
+              </div>
+
+              {socialPrompt && (
+                <div style={{ display: 'grid', gap: 8, padding: 10, borderRadius: 12, background: '#fffbeb', border: '1px solid #fde68a' }}>
+                  <div style={{ fontSize: 12, fontWeight: 800 }}>
+                    {socialPrompt.provider === 'google' ? 'Google' : 'Facebook'} Driver Sign-In
+                  </div>
+                  <input className="input" value={socialPrompt.name} onChange={(e) => setSocialPrompt((p) => ({ ...p, name: e.target.value }))} placeholder="Full name" />
+                  <input className="input" type="email" value={socialPrompt.email} onChange={(e) => setSocialPrompt((p) => ({ ...p, email: e.target.value }))} placeholder="Email" />
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      type="button"
+                      className="btn gold"
+                      style={{ padding: '8px 12px', fontSize: 13 }}
+                      onClick={() => completeSocialAuth({ provider: socialPrompt.provider, demoProfile: { name: socialPrompt.name, email: socialPrompt.email } })}
+                    >
+                      Continue
+                    </button>
+                    <button type="button" className="btn outline" style={{ padding: '8px 12px', fontSize: 13 }} onClick={() => setSocialPrompt(null)}>
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {!window.Capacitor?.isNativePlatform?.() && (
+                <a href={apkDownloadUrl('driver')} className="btn dark" style={{ textAlign: 'center', textDecoration: 'none' }}>
+                  Download Driver APK
+                </a>
+              )}
+            </form>
           </div>
-          {error && <div className="card" style={{ background: '#fee2e2', color: '#991b1b' }}>{error}</div>}
-          {note && <div className="card" style={{ background: '#ecfdf5', color: '#065f46' }}>{note}</div>}
-          <form onSubmit={login} className="card" style={{ display: 'grid', gap: 10 }}>
-            <label style={{ fontSize: 12, fontWeight: 700 }}>
-              {s.mobile}
-              <input className="input" style={{ marginTop: 4 }} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="9111111111" />
-            </label>
-            <button type="button" className="btn outline" onClick={sendOtp}>{s.getOtp}</button>
-            <label style={{ fontSize: 12, fontWeight: 700 }}>
-              {s.otp}
-              <input className="input" style={{ marginTop: 4 }} value={otp} onChange={(e) => setOtp(e.target.value)} placeholder="1234" />
-            </label>
-            <button type="submit" className="btn gold">{s.signIn}</button>
-            {!window.Capacitor?.isNativePlatform?.() && (
-              <a href={apkDownloadUrl('driver')} className="btn dark" style={{ textAlign: 'center', textDecoration: 'none' }}>
-                Download Driver APK
-              </a>
-            )}
-          </form>
         </div>
       </div>
     );
