@@ -61,7 +61,7 @@ function configuredSmsProviders() {
   const providers = [];
   // Free Android SIM gateways first: no per-SMS payment, enough for 20-30 OTP SMS a day.
   if (process.env.SMSGATE_USERNAME && process.env.SMSGATE_PASSWORD) providers.push('smsgate');
-  if (process.env.TEXTBEE_API_KEY) providers.push('textbee');
+  if (process.env.TEXTBEE_API_KEY && process.env.TEXTBEE_DEVICE_ID) providers.push('textbee');
   if (process.env.TEXTPLATE_API_TOKEN) providers.push('textplate');
   if (process.env.MSG91_AUTH_KEY) providers.push('msg91');
   if (process.env.FAST2SMS_API_KEY) providers.push('fast2sms');
@@ -323,7 +323,16 @@ async function sendTextplate(phone, text, { otp, otpExpiryMinutes } = {}) {
     body: form,
   });
   const { json, text: raw } = await readBody(smsRes);
-  if (!smsRes.ok || json?.status === 'error' || json?.error) {
+  const msgLower = String(json?.message || '').toLowerCase();
+  const textplateFailed =
+    !smsRes.ok ||
+    json?.success === false ||
+    json?.ok === false ||
+    json?.status === false ||
+    json?.status === 'error' ||
+    Boolean(json?.error) ||
+    /(insufficient|credit|fail|invalid|error|expired|unauthoriz|balance)/.test(msgLower);
+  if (textplateFailed) {
     const error = apiMessage(json, raw, 'Textplate delivery failed');
     console.error(`[NOTIFY] Textplate send failed for ${maskPhone(phone)}: ${error}`);
     return fail('textplate', error);
@@ -400,7 +409,7 @@ async function sendSms(phone, text, { otp, otpExpiryMinutes } = {}) {
 
   const attempts = [];
   if (process.env.SMSGATE_USERNAME && process.env.SMSGATE_PASSWORD) attempts.push(() => sendSmsGate(to, text));
-  if (process.env.TEXTBEE_API_KEY) attempts.push(() => sendTextbee(to, text));
+  if (process.env.TEXTBEE_API_KEY && process.env.TEXTBEE_DEVICE_ID) attempts.push(() => sendTextbee(to, text));
   if (process.env.TEXTPLATE_API_TOKEN) {
     attempts.push(() => sendTextplate(to, text, { otp, otpExpiryMinutes }));
   }
