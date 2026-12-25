@@ -11,8 +11,9 @@ export default function LiveMap({ trips = [], driverLocations = {}, sosAlerts = 
   useEffect(() => {
     if (!mapRef.current || instanceRef.current) return;
     const map = L.map(mapRef.current).setView(KAVERIPATTINAM_CENTER, 14);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors',
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      subdomains: 'abcd',
+      attribution: '&copy; OpenStreetMap &copy; CARTO',
     }).addTo(map);
     layerRef.current = L.layerGroup().addTo(map);
     instanceRef.current = map;

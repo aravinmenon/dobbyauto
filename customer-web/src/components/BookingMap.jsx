@@ -63,8 +63,9 @@ export default function BookingMap({ pickup, drop, driverLocation, onMapClick, h
   useEffect(() => {
     if (mode !== 'picker' || !containerRef.current || mapRef.current) return undefined;
     const map = L.map(containerRef.current, { zoomControl: false }).setView([12.4231, 78.2169], 14);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OSM',
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      subdomains: 'abcd',
+      attribution: '&copy; OpenStreetMap &copy; CARTO',
     }).addTo(map);
     layerRef.current = L.layerGroup().addTo(map);
     map.on('click', (e) => {
