@@ -54,14 +54,14 @@ function whatsappDeepLink(raw, text) {
 }
 
 function isDemoNotify() {
-  return env.demoMode || env.authMode === 'dev' || env.nodeEnv === 'test';
+  return env.nodeEnv === 'test';
 }
 
 function configuredSmsProviders() {
   const providers = [];
   // Free Android SIM gateways first: no per-SMS payment, enough for 20-30 OTP SMS a day.
   if (process.env.SMSGATE_USERNAME && process.env.SMSGATE_PASSWORD) providers.push('smsgate');
-  if (process.env.TEXTBEE_API_KEY && process.env.TEXTBEE_DEVICE_ID) providers.push('textbee');
+  if (process.env.TEXTBEE_API_KEY) providers.push('textbee');
   if (process.env.TEXTPLATE_API_TOKEN) providers.push('textplate');
   if (process.env.MSG91_AUTH_KEY) providers.push('msg91');
   if (process.env.FAST2SMS_API_KEY) providers.push('fast2sms');
@@ -124,15 +124,21 @@ async function tryLiveProviders(channel, attempts) {
   }
 
   let last = null;
+  const errors = [];
   for (const attempt of attempts) {
     try {
       last = await attempt();
       if (last?.ok) return last;
       console.error(`[NOTIFY] ${channel} ${last?.provider || 'provider'} failed: ${last?.error || 'unknown error'}`);
+      if (last?.error) errors.push(`${last.provider}: ${last.error}`);
     } catch (err) {
       last = fail(channel, err.message);
+      errors.push(`${channel}: ${err.message}`);
       console.error(`[NOTIFY] ${channel} provider error: ${err.message}`);
     }
+  }
+  if (last && errors.length > 1) {
+    return { ...last, error: errors.join(' | ') };
   }
   return last;
 }
@@ -409,7 +415,7 @@ async function sendSms(phone, text, { otp, otpExpiryMinutes } = {}) {
 
   const attempts = [];
   if (process.env.SMSGATE_USERNAME && process.env.SMSGATE_PASSWORD) attempts.push(() => sendSmsGate(to, text));
-  if (process.env.TEXTBEE_API_KEY && process.env.TEXTBEE_DEVICE_ID) attempts.push(() => sendTextbee(to, text));
+  if (process.env.TEXTBEE_API_KEY) attempts.push(() => sendTextbee(to, text));
   if (process.env.TEXTPLATE_API_TOKEN) {
     attempts.push(() => sendTextplate(to, text, { otp, otpExpiryMinutes }));
   }

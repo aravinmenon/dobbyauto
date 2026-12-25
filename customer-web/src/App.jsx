@@ -56,7 +56,7 @@ export default function App() {
 
   const [phone, setPhone] = useState(() => localStorage.getItem('dobby_last_phone') || '');
   const [otpDigits, setOtpDigits] = useState(['', '', '', '']);
-  const [demoSmsBanner, setDemoSmsBanner] = useState('');
+  const [otpBanner, setOtpBanner] = useState('');
   const [driverNotifyNote, setDriverNotifyNote] = useState('');
   const otpRefs = [useRef(), useRef(), useRef(), useRef()];
   const [name, setName] = useState('');
@@ -274,20 +274,18 @@ export default function App() {
 
   async function requestOtp() {
     setError('');
-    setDemoSmsBanner('');
+    setOtpBanner('');
     try {
       const res = await apiRequest('/auth/send-otp', {
         method: 'POST',
         body: { phone },
       });
       const channels = [res.liveSms ? 'SMS' : null, res.liveWhatsApp ? 'WhatsApp' : null].filter(Boolean);
-      if (channels.length) {
-        setDemoSmsBanner(
-          `OTP sent to +91 ${phone} by ${channels.join(' and ')}${res.demoOtp ? ` • Demo OTP: ${res.demoOtp}` : ''}`
-        );
-      } else if (res.demoOtp) {
-        setDemoSmsBanner(`Demo OTP for +91 ${phone}: ${res.demoOtp}`);
-      }
+      setOtpBanner(
+        channels.length
+          ? `OTP sent to +91 ${phone} by ${channels.join(' and ')}`
+          : res.message || `OTP sent to +91 ${phone}`
+      );
       setAuthStep('otp');
     } catch (err) {
       setError(err.message);
@@ -678,7 +676,7 @@ export default function App() {
     setNavTab('home');
     setBookingStep('home');
     setOtpDigits(['', '', '', '']);
-    setDemoSmsBanner('');
+    setOtpBanner('');
     setError('');
     setNotice('');
   }
@@ -847,9 +845,9 @@ export default function App() {
             <div>
               <h1 style={{ margin: 0, fontSize: 26, fontWeight: 900 }}>{s.verifyTitle}</h1>
               <p style={{ color: '#6b7280', fontSize: 13 }}>{s.verifySub} <b>+91 {phone}</b></p>
-              {demoSmsBanner && (
+              {otpBanner && (
                 <p style={{ marginTop: 10, background: '#ecfdf5', color: '#065f46', padding: 10, borderRadius: 12, fontSize: 13, fontWeight: 700 }}>
-                  {demoSmsBanner}
+                  {otpBanner}
                 </p>
               )}
             </div>

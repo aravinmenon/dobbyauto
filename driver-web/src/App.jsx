@@ -52,7 +52,7 @@ function LiveMap({ trip, driverLocation }) {
 export default function App() {
   const [lang, setLang] = useState(() => localStorage.getItem('dobby_drv_lang') || 'en');
   const [phone, setPhone] = useState('9111111111');
-  const [otp, setOtp] = useState('1234');
+  const [otp, setOtp] = useState('');
   const [socialConfig, setSocialConfig] = useState({ googleClientId: null, facebookAppId: null, googleEnabled: false, facebookEnabled: false, demoSocialLogin: true });
   const [socialPrompt, setSocialPrompt] = useState(null);
   const [token, setToken] = useState(() => localStorage.getItem('dobby_drv_token') || '');
@@ -185,11 +185,11 @@ export default function App() {
     try {
       const res = await apiRequest('/auth/send-otp', { method: 'POST', body: { phone } });
       const channels = [res.liveSms ? 'SMS' : null, res.liveWhatsApp ? 'WhatsApp' : null].filter(Boolean);
-      if (channels.length) {
-        setNote(`OTP sent to +91 ${phone} by ${channels.join(' and ')}${res.demoOtp ? ` • Demo OTP: ${res.demoOtp}` : ''}`);
-      } else {
-        setNote(`Demo OTP for +91 ${phone}: ${res.demoOtp || '1234'}`);
-      }
+      setNote(
+        channels.length
+          ? `OTP sent to +91 ${phone} by ${channels.join(' and ')}`
+          : res.message || `OTP sent to +91 ${phone}`
+      );
     } catch (err) {
       setError(err.message);
     }
@@ -463,7 +463,7 @@ export default function App() {
               <button type="button" className="btn outline" onClick={sendOtp}>{s.getOtp}</button>
               <label style={{ fontSize: 12, fontWeight: 700 }}>
                 {s.otp}
-                <input className="input" style={{ marginTop: 4 }} value={otp} onChange={(e) => setOtp(e.target.value)} placeholder="1234" />
+                <input className="input" style={{ marginTop: 4 }} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="4-digit OTP" inputMode="numeric" maxLength={4} />
               </label>
               <button type="submit" className="btn gold">{s.signIn}</button>
 

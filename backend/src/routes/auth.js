@@ -18,7 +18,42 @@ function normalizePhone(raw) {
   return String(raw || '').replace(/\D/g, '').slice(-10);
 }
 
-// Send 4-digit OTP over SMS and WhatsApp (live APIs or free demo fallback)
+function isTestEnv() {
+  return process.env.NODE_ENV === 'test';
+}
+
+function allowTestOtpBypass() {
+  return isTestEnv() && env.authMode === 'dev';
+}
+
+function requireLiveOtpDelivery() {
+  if (isTestEnv()) return false;
+  const status = providerStatus();
+  return status.notifyMode === 'live' || env.nodeEnv === 'production';
+}
+
+function otpDeliveryError(notify) {
+  const raw = `${notify.sms?.error || ''} ${notify.whatsapp?.error || ''}`.trim();
+  if (/credit is insufficient/i.test(raw) || /100 INR/i.test(raw) || /No enabled device/i.test(raw)) {
+    return 'Could not send live OTP. Add Textplate credits, recharge Fast2SMS with Rs.100, or connect an Android SMS phone.';
+  }
+  return raw || 'Live OTP delivery failed. Add SMS or WhatsApp API keys.';
+}
+
+function testOtpPayload(otp, phone, notify) {
+  if (!isTestEnv()) return {};
+  return {
+    demoOtp: otp,
+    demoSmsText: notify.liveSms
+      ? `Live SMS sent to +91 ${phone}`
+      : `SMS from TN-RIDE: Your 4-digit OTP is ${otp}`,
+    demoWhatsAppText: notify.liveWhatsApp
+      ? `Live WhatsApp sent to +91 ${phone}`
+      : `WhatsApp from TN-RIDE: Your 4-digit OTP is ${otp}`,
+  };
+}
+
+// Send 4-digit OTP over SMS and WhatsApp
 router.post('/send-otp', async (req, res) => {
   const phone = normalizePhone(req.body?.phone);
   if (phone.length !== 10) {
@@ -34,15 +69,16 @@ router.post('/send-otp', async (req, res) => {
   const status = providerStatus();
   const liveDelivered = notify.liveSms || notify.liveWhatsApp;
   const delivered = notify.sms.ok || notify.whatsapp.ok;
-  const requireLiveDelivery = (status.notifyMode === 'live' || env.nodeEnv === 'production') && !env.demoMode;
-  if (requireLiveDelivery && !liveDelivered) {
+  if (requireLiveOtpDelivery() && !liveDelivered) {
+    otpStore.delete(phone);
     return res.status(502).json({
-      error: notify.sms.error || notify.whatsapp.error || 'Live OTP delivery failed. Add SMS or WhatsApp API keys.',
+      error: otpDeliveryError(notify),
       notify: publicNotifyResult(notify),
     });
   }
-  if (!delivered && env.authMode !== 'dev' && !env.demoMode) {
-    return res.status(502).json({ error: notify.sms.error || notify.whatsapp.error || 'OTP delivery failed' });
+  if (!delivered) {
+    otpStore.delete(phone);
+    return res.status(502).json({ error: otpDeliveryError(notify) });
   }
 
   const liveBits = [
@@ -59,20 +95,10 @@ router.post('/send-otp', async (req, res) => {
     phone,
     message: liveBits.length
       ? `4-digit OTP sent to +91 ${phone} by ${liveBits.join(' and ')}`
-      : `OTP requested for +91 ${phone}`,
+      : `OTP sent to +91 ${phone}`,
     notify: publicNotifyResult(notify),
     whatsappReady: status.whatsappReady,
-    ...(env.demoMode || env.authMode === 'dev' || process.env.NODE_ENV === 'test'
-      ? {
-          demoOtp: otp,
-          demoSmsText: notify.liveSms
-            ? `Live SMS sent to +91 ${phone}`
-            : `SMS from TN-RIDE: Your 4-digit OTP is ${otp}`,
-          demoWhatsAppText: notify.liveWhatsApp
-            ? `Live WhatsApp sent to +91 ${phone}`
-            : `WhatsApp from TN-RIDE: Your 4-digit OTP is ${otp}`,
-        }
-      : {}),
+    ...testOtpPayload(otp, phone, notify),
   });
 });
 
@@ -299,6 +325,8 @@ router.post('/login', async (req, res, next) => {
     let verifiedEmail = null;
     let verifiedName = name;
 
+    const normPhone = normalizePhone(phone);
+
     if (googleIdToken) {
       const gUser = await verifyGoogleToken(googleIdToken);
       if (!gUser) {
@@ -306,21 +334,21 @@ router.post('/login', async (req, res, next) => {
       }
       verifiedEmail = gUser.email || null;
       verifiedName = verifiedName || gUser.name || 'User';
-    } else if (env.authMode === 'dev') {
-      const norm = normalizePhone(phone);
-      const saved = otpStore.get(norm);
+    } else {
+      if (normPhone.length !== 10) {
+        return res.status(400).json({ error: 'Enter a valid 10-digit mobile number' });
+      }
+      const saved = otpStore.get(normPhone);
       const hasLiveOtp = Boolean(saved && saved.expiresAt > Date.now());
-      const isRealOtpMatch = hasLiveOtp && saved.otp === otp;
-      const isDevFallback = !hasLiveOtp && (otp === '1234' || otp === '123456');
-      if (!isRealOtpMatch && !isDevFallback) {
+      const isRealOtpMatch = hasLiveOtp && saved.otp === String(otp || '');
+      const isTestFallback = allowTestOtpBypass() && !hasLiveOtp && (otp === '1234' || otp === '123456');
+      if (!isRealOtpMatch && !isTestFallback) {
         return res.status(401).json({ error: 'Invalid or expired 4-digit OTP' });
       }
-      if (isRealOtpMatch) otpStore.delete(norm);
-    } else {
-      return res.status(400).json({ error: 'Google Sign-In token required in production mode' });
+      if (isRealOtpMatch) otpStore.delete(normPhone);
     }
 
-    const existing = await db.query('SELECT * FROM users WHERE phone = $1', [phone]);
+    const existing = await db.query('SELECT * FROM users WHERE phone = $1', [normPhone]);
     let user = existing.rows[0];
 
     if (!user) {
@@ -328,7 +356,7 @@ router.post('/login', async (req, res, next) => {
         `INSERT INTO users (name, phone, email, role, language)
          VALUES ($1, $2, $3, $4, $5)
          RETURNING id, name, phone, email, role, language, emergency_contact, is_active, created_at`,
-        [verifiedName || 'User', phone, verifiedEmail, role, language]
+        [verifiedName || 'User', normPhone, verifiedEmail, role, language]
       );
       user = inserted.rows[0];
     } else if (!user.is_active) {
@@ -586,10 +614,24 @@ router.post('/admin-forgot', async (req, res) => {
   if (phone.length !== 10) return res.status(400).json({ error: 'Enter a valid 10-digit mobile number' });
   const { rows } = await db.query(`SELECT id FROM users WHERE phone = $1 AND role = 'admin'`, [phone]);
   if (!rows[0]) return res.status(404).json({ error: 'Admin account not found' });
-  const otp = env.authMode === 'dev' ? '1234' : String(crypto.randomInt(1000, 10000));
+  const otp = allowTestOtpBypass() ? '1234' : String(crypto.randomInt(1000, 10000));
   otpStore.set(`reset:${phone}`, { otp, expiresAt: Date.now() + 5 * 60 * 1000 });
-  const sent = await notifyPhone(phone, `TN RIDE admin password reset OTP is ${otp}`);
-  return res.json({ ok: true, demoOtp: env.authMode === 'dev' ? otp : undefined, notify: publicNotifyResult(sent) });
+  const sent = await notifyPhone(phone, `TN RIDE admin password reset OTP is ${otp}`, { otp, otpExpiryMinutes: 5 });
+  const liveDelivered = sent.liveSms || sent.liveWhatsApp;
+  const delivered = sent.sms.ok || sent.whatsapp.ok;
+  if ((requireLiveOtpDelivery() && !liveDelivered) || !delivered) {
+    otpStore.delete(`reset:${phone}`);
+    return res.status(502).json({
+      error: otpDeliveryError(sent),
+      notify: publicNotifyResult(sent),
+    });
+  }
+  return res.json({
+    ok: true,
+    message: `OTP sent to +91 ${phone}`,
+    ...(isTestEnv() ? { demoOtp: otp } : {}),
+    notify: publicNotifyResult(sent),
+  });
 });
 
 router.post('/admin-reset', async (req, res, next) => {

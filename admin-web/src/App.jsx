@@ -275,7 +275,7 @@ export default function App() {
                     try {
                       const res = await apiRequest('/auth/admin-forgot', { method: 'POST', body: { phone } });
                       setLoginErr('');
-                      setLoginErr(res.demoOtp ? `Reset OTP: ${res.demoOtp}` : 'OTP sent');
+                      setLoginErr(res.message || 'OTP sent to your mobile');
                     } catch (err) {
                       setLoginErr(err.message);
                     }
