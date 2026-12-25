@@ -9,6 +9,7 @@ body {
   min-height: 100vh;
 }
 .tn-shell {
+  width: 100%;
   max-width: 440px;
   margin: 0 auto;
   min-height: 100vh;
@@ -19,12 +20,33 @@ body {
   position: relative;
   overflow-x: hidden;
 }
+.tn-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  width: 100%;
+}
+.tn-hscroll {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  max-width: 100%;
+  min-width: 0;
+  padding-bottom: 4px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.tn-hscroll::-webkit-scrollbar {
+  display: none;
+}
 .tn-card {
   background: #ffffff;
   border: 1px solid #e5e7eb;
   border-radius: 16px;
   padding: 14px;
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+  min-width: 0;
+  max-width: 100%;
 }
 .tn-btn-gold {
   width: 100%;

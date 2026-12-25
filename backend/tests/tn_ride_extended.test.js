@@ -113,6 +113,27 @@ test('TN RIDE extended features: home-data, coupon, sedan booking, invoice, driv
     });
     assert.equal(csvRes.status, 200);
     assert.ok(csvRes.data.includes('Trip ID,Status,Vehicle'));
+
+    const favRes = await jsonReq(baseUrl, '/api/v1/auth/favourites', {
+      method: 'POST',
+      token: custToken,
+      body: { label: 'Temple', address: 'Meenakshi Temple', lat: 9.9195, lng: 78.1193 },
+    });
+    assert.equal(favRes.status, 201);
+
+    const payRes = await jsonReq(baseUrl, '/api/v1/admin/payments', { token: adminToken });
+    assert.equal(payRes.status, 200);
+    assert.ok(payRes.data.payments.length >= 1);
+
+    const vehRes = await jsonReq(baseUrl, '/api/v1/admin/vehicles', { token: adminToken });
+    assert.equal(vehRes.status, 200);
+    assert.ok(vehRes.data.categories.length >= 6);
+
+    const forgot = await jsonReq(baseUrl, '/api/v1/auth/admin-forgot', {
+      method: 'POST',
+      body: { phone: '9000000001' },
+    });
+    assert.equal(forgot.status, 200);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

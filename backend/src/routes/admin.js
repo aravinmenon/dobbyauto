@@ -4,7 +4,9 @@ const express = require('express');
 const { z } = require('zod');
 const db = require('../config/db');
 const { getDemoState } = require('../config/demoStore');
+const env = require('../config/env');
 const { requireAuth, requireRole } = require('../middleware/auth');
+const catalogService = require('../services/catalogService');
 const { uploadRoot } = require('../middleware/upload');
 const { sanitizeTrip } = require('../services/tripOtpService');
 const fareService = require('../services/fareService');
@@ -118,11 +120,32 @@ router.post('/drivers/:id/settle', async (req, res, next) => {
 router.get('/customers', async (_req, res, next) => {
   try {
     const { rows } = await db.query(
-      `SELECT id, name, phone, home_address, work_address, created_at
+      `SELECT id, name, phone, home_address, work_address, is_active, is_verified, created_at
        FROM users WHERE role = 'customer'
        ORDER BY created_at DESC`
     );
     return res.json({ customers: rows });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.patch('/customers/:id', async (req, res, next) => {
+  try {
+    const parsed = z
+      .object({
+        isActive: z.boolean(),
+        isVerified: z.boolean().optional(),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid customer update' });
+    const { rows } = await db.query(
+      'UPDATE users SET is_active = $1, is_verified = $2 WHERE id = $3 AND role = \'customer\' RETURNING id, name, phone, is_active, is_verified',
+      [parsed.data.isActive, parsed.data.isVerified ?? parsed.data.isActive, req.params.id]
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Customer not found' });
+    await logAdminAction(req.user.id, 'CUSTOMER_UPDATE', `Customer ${req.params.id} active=${parsed.data.isActive}`);
+    return res.json({ customer: rows[0] });
   } catch (err) {
     return next(err);
   }
@@ -336,16 +359,8 @@ router.get('/reports/summary', async (_req, res, next) => {
   }
 });
 
-function logAdminAction(adminId, action, details) {
-  const state = getDemoState();
-  state.audit_logs = state.audit_logs || [];
-  state.audit_logs.unshift({
-    id: require('crypto').randomUUID(),
-    admin_id: adminId,
-    action,
-    details,
-    created_at: new Date().toISOString(),
-  });
+async function logAdminAction(adminId, action, details) {
+  await catalogService.logAdminAction(adminId, action, details);
 }
 
 // All Bookings Management
@@ -484,11 +499,15 @@ router.patch('/bookings/:id/fare', (req, res) => {
 });
 
 // Coupons Management
-router.get('/coupons', (_req, res) => {
-  res.json({ coupons: getDemoState().coupons || [] });
+router.get('/coupons', async (_req, res, next) => {
+  try {
+    res.json({ coupons: await catalogService.listCoupons() });
+  } catch (err) {
+    next(err);
+  }
 });
 
-router.post('/coupons', (req, res) => {
+router.post('/coupons', async (req, res) => {
   const parsed = z
     .object({
       code: z.string().min(3).max(25),
@@ -500,30 +519,30 @@ router.post('/coupons', (req, res) => {
     })
     .safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Invalid coupon' });
-  const state = getDemoState();
-  const coupon = {
-    id: `cpn-${Date.now()}`,
-    ...parsed.data,
-    code: parsed.data.code.toUpperCase(),
-    active: true,
-  };
-  state.coupons.unshift(coupon);
-  logAdminAction(req.user.id, 'CREATE_COUPON', `Created coupon ${coupon.code}`);
+  const coupon = await catalogService.createCoupon(parsed.data);
+  await logAdminAction(req.user.id, 'CREATE_COUPON', `Created coupon ${coupon.code}`);
   res.status(201).json({ coupon });
 });
 
-router.delete('/coupons/:id', (req, res) => {
-  const state = getDemoState();
-  state.coupons = (state.coupons || []).filter((c) => c.id !== req.params.id);
-  res.json({ ok: true });
+router.delete('/coupons/:id', async (req, res, next) => {
+  try {
+    await catalogService.deleteCoupon(req.params.id);
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
 });
 
 // Cities & Travel Packages
-router.get('/cities', (_req, res) => {
-  res.json({ cities: getDemoState().cities || [] });
+router.get('/cities', async (_req, res, next) => {
+  try {
+    res.json({ cities: await catalogService.listCities() });
+  } catch (err) {
+    next(err);
+  }
 });
 
-router.post('/cities', (req, res) => {
+router.post('/cities', async (req, res) => {
   const parsed = z
     .object({
       name: z.string().min(2).max(60),
@@ -533,33 +552,28 @@ router.post('/cities', (req, res) => {
     })
     .safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Invalid city data' });
-  const state = getDemoState();
-  const city = {
-    id: `city-${Date.now()}`,
-    name: parsed.data.name,
-    nameTa: parsed.data.nameTa || parsed.data.name,
-    tagline: parsed.data.tagline || 'Tamil Nadu Intercity & Local',
-    lat: 11.6643,
-    lng: 78.146,
-    startingFare: parsed.data.startingFare,
-    isPopular: true,
-    color: '#FFD000',
-  };
-  state.cities.push(city);
+  const city = await catalogService.createCity(parsed.data);
   res.status(201).json({ city });
 });
 
-router.delete('/cities/:id', (req, res) => {
-  const state = getDemoState();
-  state.cities = (state.cities || []).filter((c) => c.id !== req.params.id);
-  res.json({ ok: true });
+router.delete('/cities/:id', async (req, res, next) => {
+  try {
+    await catalogService.deleteCity(req.params.id);
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
 });
 
-router.get('/packages', (_req, res) => {
-  res.json({ packages: getDemoState().travel_packages || [] });
+router.get('/packages', async (_req, res, next) => {
+  try {
+    res.json({ packages: await catalogService.listPackages() });
+  } catch (err) {
+    next(err);
+  }
 });
 
-router.post('/packages', (req, res) => {
+router.post('/packages', async (req, res) => {
   const parsed = z
     .object({
       title: z.string().min(3).max(120),
@@ -571,42 +585,39 @@ router.post('/packages', (req, res) => {
     })
     .safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Invalid package data' });
-  const state = getDemoState();
-  const pkg = { id: `pkg-${Date.now()}`, titleTa: parsed.data.title, ...parsed.data, active: true };
-  state.travel_packages.unshift(pkg);
+  const pkg = await catalogService.createPackage(parsed.data);
   res.status(201).json({ package: pkg });
 });
 
-router.delete('/packages/:id', (req, res) => {
-  const state = getDemoState();
-  state.travel_packages = (state.travel_packages || []).filter((p) => p.id !== req.params.id);
-  res.json({ ok: true });
+router.delete('/packages/:id', async (req, res, next) => {
+  try {
+    await catalogService.deletePackage(req.params.id);
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
 });
 
 // Driver Withdrawals / Payouts
-router.get('/withdrawals', (_req, res) => {
-  const state = getDemoState();
-  const list = (state.withdrawal_requests || []).map((w) => {
-    const u = (state.users || []).find((x) => x.id === w.driver_id);
-    return { ...w, driver_name: u?.name || 'Driver', driver_phone: u?.phone || '' };
-  });
-  res.json({ withdrawals: list });
+router.get('/withdrawals', async (_req, res, next) => {
+  try {
+    res.json({ withdrawals: await catalogService.listWithdrawals() });
+  } catch (err) {
+    next(err);
+  }
 });
 
-router.patch('/withdrawals/:id', (req, res) => {
+router.patch('/withdrawals/:id', async (req, res) => {
   const parsed = z.object({ status: z.enum(['paid', 'rejected']) }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Invalid status' });
-  const state = getDemoState();
-  const w = (state.withdrawal_requests || []).find((x) => x.id === req.params.id);
+  const w = await catalogService.updateWithdrawal(req.params.id, parsed.data.status);
   if (!w) return res.status(404).json({ error: 'Withdrawal not found' });
-  w.status = parsed.data.status;
-  w.processed_at = new Date().toISOString();
-  logAdminAction(req.user.id, 'PAYOUT_UPDATE', `Withdrawal ${w.id} marked ${w.status}`);
+  await logAdminAction(req.user.id, 'PAYOUT_UPDATE', `Withdrawal ${w.id} marked ${w.status}`);
   res.json({ withdrawal: w });
 });
 
 // Push Notifications broadcast
-router.post('/notifications/broadcast', (req, res) => {
+router.post('/notifications/broadcast', async (req, res) => {
   const parsed = z
     .object({
       title: z.string().min(2).max(100),
@@ -615,29 +626,133 @@ router.post('/notifications/broadcast', (req, res) => {
     })
     .safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Invalid notification' });
-  const state = getDemoState();
-  const item = {
-    id: require('crypto').randomUUID(),
-    user_id: 'all',
-    target_role: parsed.data.targetRole,
-    title: parsed.data.title,
-    message: parsed.data.message,
-    read: false,
-    created_at: new Date().toISOString(),
-  };
-  state.notifications.unshift(item);
-  logAdminAction(req.user.id, 'BROADCAST_NOTIFICATION', `${parsed.data.targetRole}: ${parsed.data.title}`);
+  const item = await catalogService.broadcastNotification(parsed.data);
+  await logAdminAction(req.user.id, 'BROADCAST_NOTIFICATION', `${parsed.data.targetRole}: ${parsed.data.title}`);
   res.status(201).json({ notification: item });
 });
 
-// Audit logs & Detailed Reports
-router.get('/audit-logs', (_req, res) => {
-  res.json({ logs: (getDemoState().audit_logs || []).slice(0, 100) });
+router.get('/banners', async (_req, res, next) => {
+  try {
+    res.json({ banners: await catalogService.listBanners() });
+  } catch (err) {
+    next(err);
+  }
 });
 
-router.get('/reports/detailed', (req, res) => {
-  const state = getDemoState();
-  const trips = state.trips || [];
+router.post('/banners', async (req, res) => {
+  const parsed = z
+    .object({
+      title: z.string().min(2).max(120),
+      subtitle: z.string().max(200).optional(),
+      badge: z.string().max(80).optional(),
+      theme: z.enum(['yellow', 'dark']).default('yellow'),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid banner' });
+  const banner = await catalogService.createBanner(parsed.data);
+  await logAdminAction(req.user.id, 'CREATE_BANNER', banner.title);
+  res.status(201).json({ banner });
+});
+
+router.delete('/banners/:id', async (req, res, next) => {
+  try {
+    await catalogService.deleteBanner(req.params.id);
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/destinations', async (_req, res, next) => {
+  try {
+    res.json({ destinations: await catalogService.listDestinations() });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/destinations', async (req, res) => {
+  const parsed = z
+    .object({
+      name: z.string().min(2).max(120),
+      nameTa: z.string().max(120).optional(),
+      cityId: z.string().max(64).optional(),
+      lat: z.number().optional(),
+      lng: z.number().optional(),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid destination' });
+  const destination = await catalogService.createDestination(parsed.data);
+  res.status(201).json({ destination });
+});
+
+router.delete('/destinations/:id', async (req, res, next) => {
+  try {
+    await catalogService.deleteDestination(req.params.id);
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/vehicles', async (_req, res, next) => {
+  try {
+    res.json({
+      vehicles: await catalogService.listVehicles(),
+      categories: await catalogService.listVehicleCategories(),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/payments', async (_req, res, next) => {
+  try {
+    res.json({ payments: await catalogService.listPayments() });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/payments/:id', async (req, res) => {
+  const parsed = z.object({ status: z.enum(['pending', 'paid', 'refunded', 'failed', 'authorized']) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid payment status' });
+  const payment = await catalogService.updatePayment(req.params.id, parsed.data.status);
+  await logAdminAction(req.user.id, 'PAYMENT_UPDATE', `Payment ${req.params.id} -> ${parsed.data.status}`);
+  res.json({ payment });
+});
+
+router.get('/settings', (_req, res) => {
+  res.json({
+    settings: {
+      platform: 'TN RIDE',
+      currency: 'INR',
+      languages: ['en', 'ta'],
+      supportPhone: '112',
+      demoMode: env.demoMode,
+      maps: env.googleMapsApiKey ? 'google' : 'osm',
+    },
+  });
+});
+
+// Audit logs & Detailed Reports
+router.get('/audit-logs', async (_req, res, next) => {
+  try {
+    res.json({ logs: await catalogService.listAuditLogs() });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/reports/detailed', async (req, res, next) => {
+  try {
+  let trips = [];
+  if (env.demoMode) {
+    trips = getDemoState().trips || [];
+  } else {
+    const result = await db.query('SELECT * FROM trips ORDER BY created_at DESC');
+    trips = result.rows;
+  }
   if (req.query.format === 'csv') {
     const header = 'Trip ID,Status,Vehicle,Trip Type,Pickup,Drop,Distance KM,Fare INR,Payment,Created At\n';
     const rows = trips
@@ -668,7 +783,15 @@ router.get('/reports/detailed', (req, res) => {
       { label: 'Sat', bookings: 38, revenue: 6150 },
       { label: 'Today', bookings: Math.max(8, trips.length), revenue: trips.reduce((a, t) => a + Number(t.final_fare || t.estimated_fare || 0), 0) || 1450 },
     ],
+    monthlySeries: [
+      { label: 'Oct', bookings: 210, revenue: 31200 },
+      { label: 'Nov', bookings: 248, revenue: 36840 },
+      { label: 'Dec', bookings: Math.max(trips.length, 40), revenue: trips.reduce((a, t) => a + Number(t.final_fare || t.estimated_fare || 0), 0) || 9200 },
+    ],
   });
+  } catch (err) {
+    return next(err);
+  }
 });
 
 module.exports = router;

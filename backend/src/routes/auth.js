@@ -4,9 +4,9 @@ const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const { z } = require('zod');
 const db = require('../config/db');
-const { getDemoState } = require('../config/demoStore');
 const env = require('../config/env');
 const { requireAuth } = require('../middleware/auth');
+const catalogService = require('../services/catalogService');
 const { notifyPhone, publicNotifyResult, providerStatus } = require('../services/notifyService');
 
 const router = express.Router();
@@ -370,22 +370,94 @@ router.patch('/emergency-contact', requireAuth, async (req, res, next) => {
   }
 });
 
-router.get('/notifications', requireAuth, (req, res) => {
-  const state = getDemoState();
-  const list = (state.notifications || []).filter(
-    (n) => n.user_id === req.user.id || n.user_id === 'all' || n.target_role === req.user.role
-  );
-  return res.json({ notifications: list });
+router.get('/notifications', requireAuth, async (req, res, next) => {
+  try {
+    return res.json({ notifications: await catalogService.listNotifications(req.user) });
+  } catch (err) {
+    return next(err);
+  }
 });
 
-router.post('/notifications/read', requireAuth, (req, res) => {
-  const state = getDemoState();
-  for (const n of state.notifications || []) {
-    if (n.user_id === req.user.id || n.user_id === 'all' || n.target_role === req.user.role) {
-      n.read = true;
-    }
+router.post('/notifications/read', requireAuth, async (req, res, next) => {
+  try {
+    await catalogService.markNotificationsRead(req.user);
+    return res.json({ ok: true });
+  } catch (err) {
+    return next(err);
   }
-  return res.json({ ok: true });
+});
+
+router.get('/favourites', requireAuth, async (req, res, next) => {
+  try {
+    return res.json({ favourites: await catalogService.listFavourites(req.user.id) });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/favourites', requireAuth, async (req, res, next) => {
+  try {
+    const parsed = z
+      .object({
+        label: z.string().min(1).max(40),
+        address: z.string().min(2).max(250),
+        lat: z.number().optional(),
+        lng: z.number().optional(),
+        isFavourite: z.boolean().optional(),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid saved place' });
+    const favourite = await catalogService.addFavourite(req.user.id, parsed.data);
+    return res.status(201).json({ favourite });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.delete('/favourites/:id', requireAuth, async (req, res, next) => {
+  try {
+    await catalogService.deleteFavourite(req.user.id, req.params.id);
+    return res.json({ ok: true });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/admin-forgot', async (req, res) => {
+  const phone = normalizePhone(req.body?.phone);
+  if (phone.length !== 10) return res.status(400).json({ error: 'Enter a valid 10-digit mobile number' });
+  const { rows } = await db.query(`SELECT id FROM users WHERE phone = $1 AND role = 'admin'`, [phone]);
+  if (!rows[0]) return res.status(404).json({ error: 'Admin account not found' });
+  const otp = env.authMode === 'dev' ? '1234' : String(crypto.randomInt(1000, 10000));
+  otpStore.set(`reset:${phone}`, { otp, expiresAt: Date.now() + 5 * 60 * 1000 });
+  const sent = await notifyPhone(phone, `TN RIDE admin password reset OTP is ${otp}`);
+  return res.json({ ok: true, demoOtp: env.authMode === 'dev' ? otp : undefined, notify: publicNotifyResult(sent) });
+});
+
+router.post('/admin-reset', async (req, res, next) => {
+  try {
+    const parsed = z
+      .object({
+        phone: z.string().min(10).max(15),
+        otp: z.string().min(4).max(6),
+        newPassword: z.string().min(8).max(72),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid reset details' });
+    const phone = normalizePhone(parsed.data.phone);
+    const record = otpStore.get(`reset:${phone}`);
+    if (!record || record.expiresAt < Date.now() || record.otp !== parsed.data.otp) {
+      return res.status(400).json({ error: 'Invalid or expired OTP' });
+    }
+    const { rows } = await db.query(`SELECT id FROM users WHERE phone = $1 AND role = 'admin'`, [phone]);
+    if (!rows[0]) return res.status(404).json({ error: 'Admin account not found' });
+    const hash = await bcrypt.hash(parsed.data.newPassword, 10);
+    await db.query('UPDATE users SET password_hash = $1 WHERE id = $2', [hash, rows[0].id]);
+    otpStore.delete(`reset:${phone}`);
+    return res.json({ ok: true });
+  } catch (err) {
+    return next(err);
+  }
 });
 
 module.exports = router;

@@ -1,4 +1,4 @@
-const { LANDMARKS } = require('../config/landmarks');
+const { LANDMARKS, REGIONAL_PLACES } = require('../config/landmarks');
 
 const KAVERI = { lat: 12.4231, lng: 78.2169 };
 const USER_AGENT = 'TNRide/1.0 (dobbyauto; kaveripattinam booking)';
@@ -10,6 +10,7 @@ function mapsKey() {
 function normalize(text) {
   return String(text || '')
     .toLowerCase()
+    .replace(/\bbustand\b/g, 'bus stand')
     .replace(/[^a-z0-9\u0b80-\u0bff]+/g, ' ')
     .trim();
 }
@@ -21,7 +22,7 @@ function landmarkLabel(landmark, lang) {
 function searchLandmarks(query, lang) {
   const q = normalize(query);
   if (!q) return [];
-  return LANDMARKS.filter((landmark) => {
+  return [...LANDMARKS, ...REGIONAL_PLACES].filter((landmark) => {
     const hay = `${normalize(landmark.nameEn)} ${normalize(landmark.nameTa)}`;
     return hay.includes(q) || q.split(' ').every((part) => hay.includes(part));
   }).map((landmark) => ({
@@ -117,15 +118,16 @@ async function googleSearch(query) {
 }
 
 async function nominatimSearch(query) {
+  const cleanQuery = String(query || '').replace(/\bbustand\b/gi, 'bus stand').trim();
   const url =
     'https://nominatim.openstreetmap.org/search?' +
     new URLSearchParams({
-      q: `${query}, Kaveripattinam, Tamil Nadu, India`,
+      q: `${cleanQuery}, Tamil Nadu, India`,
       format: 'jsonv2',
       addressdetails: '1',
       limit: '5',
       countrycodes: 'in',
-      viewbox: '78.05,12.55,78.40,12.30',
+      viewbox: '77.50,13.10,79.20,11.40',
     });
   const res = await fetchJson(url, { 'User-Agent': USER_AGENT, Accept: 'application/json' });
   if (!Array.isArray(res.data)) return [];

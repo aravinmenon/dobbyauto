@@ -52,20 +52,27 @@ function isNightHour(date = new Date()) {
   return hour >= 22 || hour < 5;
 }
 
-function calculateFare(config, distanceKm, now = new Date()) {
+function calculateFare(config, distanceKm, now = new Date(), extras = {}) {
   const baseFare = Number(config.base_fare);
   const baseKm = Number(config.base_km);
   const perKmRate = Number(config.per_km_rate);
   const nightMultiplier = Number(config.night_multiplier || 1);
+  const minFare = Number(config.min_fare || 0);
+  const hourlyRate = Number(config.hourly_rate || 0);
+  const rentalHours = Number(extras.rentalHours || 0);
 
   const extraKm = Math.max(0, distanceKm - baseKm);
   const extraFare = extraKm * perKmRate;
   let fare = baseFare + extraFare;
+  if (rentalHours > 0 && hourlyRate > 0) {
+    fare += rentalHours * hourlyRate;
+  }
 
   const night = isNightHour(now);
   if (night) {
     fare *= nightMultiplier;
   }
+  if (minFare > 0) fare = Math.max(fare, minFare);
 
   return {
     estimatedFare: Math.round(fare),
@@ -76,6 +83,9 @@ function calculateFare(config, distanceKm, now = new Date()) {
     extraFare: Math.round(extraFare),
     perKmRate,
     nightMultiplier,
+    minFare,
+    hourlyRate,
+    rentalHours,
     distanceKm: Number(distanceKm),
   };
 }

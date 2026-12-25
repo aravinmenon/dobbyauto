@@ -191,7 +191,7 @@ test('End-to-end ride lifecycle: book -> accept -> arrived -> OTP start -> compl
   // 12. Admin summary reflects completed trip
   const summary = await api('/api/v1/admin/reports/summary', { token: adminToken });
   assert.equal(summary.status, 200);
-  assert.equal(summary.data.summary.total_completed_trips, 1);
+  assert.equal(summary.data.summary.total_completed_trips, 2);
   assert.ok(Number(summary.data.summary.total_gmv) >= 40);
 });
 

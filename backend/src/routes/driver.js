@@ -2,6 +2,7 @@ const express = require('express');
 const { z } = require('zod');
 const db = require('../config/db');
 const { getDemoState } = require('../config/demoStore');
+const catalogService = require('../services/catalogService');
 const redisSvc = require('../config/redis');
 const { sendPushNotification } = require('../config/firebase');
 const { requireAuth, requireRole } = require('../middleware/auth');
@@ -133,7 +134,10 @@ router.patch('/status', async (req, res, next) => {
       return res.status(403).json({ error: `Driver account is ${drv.approval_status}. Wait for admin approval.` });
     }
 
-    await db.query('UPDATE drivers SET is_online = $1 WHERE user_id = $2', [parsed.data.isOnline, req.user.id]);
+    const updated = await db.query(
+      'UPDATE drivers SET is_online = $1 WHERE user_id = $2 RETURNING *',
+      [parsed.data.isOnline, req.user.id]
+    );
 
     if (parsed.data.isOnline && parsed.data.lat != null && parsed.data.lng != null) {
       await redisSvc.setDriverLocation(req.user.id, parsed.data.lat, parsed.data.lng, drv.vehicle_type);
@@ -141,7 +145,7 @@ router.patch('/status', async (req, res, next) => {
       await redisSvc.removeDriverLocation(req.user.id, drv.vehicle_type);
     }
 
-    return res.json({ isOnline: parsed.data.isOnline });
+    return res.json({ isOnline: parsed.data.isOnline, driver: updated.rows[0] || { ...drv, is_online: parsed.data.isOnline } });
   } catch (err) {
     return next(err);
   }
@@ -153,6 +157,9 @@ router.get('/trips/open', async (req, res, next) => {
     const drvRes = await db.query('SELECT * FROM drivers WHERE user_id = $1', [req.user.id]);
     const drv = drvRes.rows[0];
     if (!drv) return res.status(404).json({ error: 'Complete driver profile first' });
+    if (drv.approval_status !== 'approved') {
+      return res.json({ trips: [] });
+    }
 
     const { rows } = await db.query(
       `SELECT t.*, cu.name AS customer_name, cu.phone AS customer_phone
@@ -162,8 +169,13 @@ router.get('/trips/open', async (req, res, next) => {
        ORDER BY t.created_at DESC
        LIMIT 20`
     );
+    const rejected = new Set(
+      (getDemoState().rejected_trips || [])
+        .filter((r) => r.driverId === req.user.id)
+        .map((r) => r.tripId)
+    );
     const trips = rows
-      .filter((trip) => trip.vehicle_type === drv.vehicle_type)
+      .filter((trip) => trip.vehicle_type === drv.vehicle_type && !rejected.has(trip.id))
       .map((trip) => sanitizeTrip(trip, { role: 'driver' }));
     return res.json({ trips });
   } catch (err) {
@@ -205,6 +217,10 @@ router.post('/location', async (req, res, next) => {
 router.post('/trips/:id/accept', async (req, res, next) => {
   try {
     const tripId = req.params.id;
+    const drvRes = await db.query('SELECT * FROM drivers WHERE user_id = $1', [req.user.id]);
+    if (!drvRes.rows[0] || drvRes.rows[0].approval_status !== 'approved') {
+      return res.status(403).json({ error: 'Only admin-approved drivers can accept rides' });
+    }
     const locked = await redisSvc.acquireTripLock(tripId, req.user.id, 15);
     if (!locked) {
       return res.status(409).json({ error: 'Another driver is already accepting this ride' });
@@ -293,11 +309,6 @@ router.post('/trips/:id/accept', async (req, res, next) => {
   } catch (err) {
     return next(err);
   }
-});
-
-// Reject ride request
-router.post('/trips/:id/reject', async (_req, res) => {
-  return res.json({ ok: true });
 });
 
 // Mark arrived at pickup
@@ -424,6 +435,21 @@ router.post('/trips/:id/complete', async (req, res, next) => {
         [req.user.id, trip.id, commissionAmount, `Trip ${trip.id} (${parsed.data.paymentMethod})`]
       );
 
+      await catalogService.recordPayment({
+        tripId: trip.id,
+        customerId: trip.customer_id,
+        amount: finalFare,
+        method: parsed.data.paymentMethod,
+        status: 'paid',
+      });
+      await catalogService.recordStatus({
+        tripId: trip.id,
+        status: 'completed',
+        actorRole: 'driver',
+        actorId: req.user.id,
+        note: 'Payment completed',
+      });
+
       return updatedTrip.rows[0];
     });
 
@@ -533,19 +559,12 @@ router.post('/withdraw', async (req, res) => {
     .safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Valid positive amount is required' });
 
-  const state = getDemoState();
-  const drv = (state.drivers || []).find((d) => d.user_id === req.user.id);
-  const reqItem = {
-    id: require('crypto').randomUUID(),
-    driver_id: req.user.id,
+  const profile = await db.query('SELECT * FROM drivers WHERE user_id = $1', [req.user.id]);
+  const reqItem = await catalogService.createWithdrawal({
+    driverId: req.user.id,
     amount: Number(parsed.data.amount),
-    upi_id: parsed.data.upiId || drv?.upi_id || '',
-    status: 'pending',
-    created_at: new Date().toISOString(),
-    processed_at: null,
-  };
-  state.withdrawal_requests = state.withdrawal_requests || [];
-  state.withdrawal_requests.unshift(reqItem);
+    upiId: parsed.data.upiId || profile.rows[0]?.upi_id || '',
+  });
   return res.status(201).json({ withdrawal: reqItem });
 });
 

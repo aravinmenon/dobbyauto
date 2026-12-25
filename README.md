@@ -1,6 +1,9 @@
-# dobbyauto / TN Ride
+# TN RIDE
 
-Kaveripattinam auto, car, and goods booking app.
+Tamil Nadu taxi booking and travel management platform with Customer, Driver, and Admin apps.
+
+Full installation, test accounts, and the ride test flow: [docs/INSTALL.md](docs/INSTALL.md).  
+API reference: [docs/api-documentation.md](docs/api-documentation.md).
 
 ## Local demo
 
@@ -11,10 +14,12 @@ cd driver-web && npm install && npm run dev
 cd admin-web && npm install && npm run dev
 ```
 
-- Customer: http://localhost:5174 (`9597072006`)
+- Customer: http://localhost:5174 (`9876543210` / OTP `1234`)
 - Driver: http://localhost:5175 (`9111111111`)
 - Admin: http://localhost:5173 (`9000000001` / `admin1234`)
 - API: http://localhost:4000
+
+The local demo uses `DEMO_MODE=true` and does not need XAMPP. Optional PostgreSQL setup is in `docs/INSTALL.md`.
 
 Login OTP is still 4 digits. After a driver accepts a booking, the backend issues a 6-digit trip OTP, stores only the hash, and sends the customer booking details plus OTP by SMS and WhatsApp. The driver message never includes the OTP.
 

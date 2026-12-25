@@ -13,8 +13,8 @@ const adminRoutes = require('./routes/admin');
 const notifyRoutes = require('./routes/notify');
 const placesRoutes = require('./routes/places');
 const { LANDMARKS } = require('./config/landmarks');
-const { getDemoState } = require('./config/demoStore');
 const { providerStatus } = require('./services/notifyService');
+const catalogService = require('./services/catalogService');
 
 const app = express();
 
@@ -64,15 +64,13 @@ app.get('/api/v1/landmarks', (_req, res) => {
   });
 });
 
-app.get('/api/v1/public/home-data', (_req, res) => {
-  const state = getDemoState();
-  res.json({
-    cities: state.cities || [],
-    travelPackages: (state.travel_packages || []).filter((p) => p.active),
-    banners: state.banners || [],
-    coupons: (state.coupons || []).filter((c) => c.active),
-    landmarks: LANDMARKS,
-  });
+app.get('/api/v1/public/home-data', async (_req, res, next) => {
+  try {
+    const data = await catalogService.getHomeData();
+    res.json({ ...data, landmarks: LANDMARKS });
+  } catch (err) {
+    next(err);
+  }
 });
 
 app.use('/api/v1/places', placesRoutes);

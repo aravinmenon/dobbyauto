@@ -46,7 +46,7 @@ export default function LocationSearch({
   }, []);
 
   return (
-    <div ref={boxRef} style={{ position: 'relative', flex: 1 }}>
+    <div ref={boxRef} style={{ position: 'relative', flex: 1, minWidth: 0 }}>
       <div style={{ fontSize: 10, color: '#6b7280', fontWeight: 700 }}>{label}</div>
       <input
         className="tn-input"
@@ -74,7 +74,9 @@ export default function LocationSearch({
         <div className="tn-suggest">
           {loading && <div className="tn-suggest-item muted">Searching places...</div>}
           {!loading && places.length === 0 && (
-            <div className="tn-suggest-item muted">Type a road, landmark, or area</div>
+            <div className="tn-suggest-item muted">
+              {query.trim().length >= 2 ? 'No place found — try another name or Set on map' : 'Type a road, landmark, or area'}
+            </div>
           )}
           {places.map((place) => (
             <button

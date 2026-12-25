@@ -208,6 +208,10 @@ function createInitialState() {
         per_min_rate: '0.00',
         night_multiplier: '1.25',
         commission_percent: '10.00',
+        min_fare: '40.00',
+        hourly_rate: '0.00',
+        waiting_charge: '2.00',
+        cancellation_fee: '20.00',
         is_active: true,
       },
       {
@@ -276,7 +280,53 @@ function createInitialState() {
         is_active: true,
       },
     ],
-    trips: [],
+    trips: [
+      {
+        id: '55555555-5555-4555-8555-555555555551',
+        customer_id: custId,
+        driver_id: drv1Id,
+        vehicle_type: 'auto',
+        trip_type: 'local',
+        pickup_lat: 12.4231,
+        pickup_lng: 78.2169,
+        pickup_address: 'Kaveripattinam Bus Stand',
+        drop_lat: 12.4292,
+        drop_lng: 78.2175,
+        drop_address: 'Krishnagiri Road Junction',
+        estimated_km: '2.40',
+        estimated_fare: '56.00',
+        final_fare: '56.00',
+        commission_amount: '5.60',
+        payment_method: 'cash',
+        payment_status: 'paid',
+        status: 'completed',
+        invoice_number: 'INV-SAMPLE1',
+        created_at: nowIso(),
+        completed_at: nowIso(),
+      },
+      {
+        id: '55555555-5555-4555-8555-555555555552',
+        customer_id: custId,
+        driver_id: null,
+        vehicle_type: 'sedan',
+        trip_type: 'scheduled',
+        pickup_lat: 11.6643,
+        pickup_lng: 78.146,
+        pickup_address: 'Salem Junction',
+        drop_lat: 11.7753,
+        drop_lng: 78.2093,
+        drop_address: 'Yercaud Lake',
+        estimated_km: '32.00',
+        estimated_fare: '980.00',
+        final_fare: null,
+        commission_amount: '0.00',
+        payment_method: 'upi',
+        payment_status: 'pending',
+        status: 'cancelled',
+        cancel_reason: 'Customer cancelled',
+        created_at: nowIso(),
+      },
+    ],
     ratings: [],
     complaints: [],
     sos_alerts: [],
@@ -305,9 +355,28 @@ function createInitialState() {
       { id: 'cpn-3', code: 'OUTSTATION150', title: '₹150 Off on Outstation & Packages', discountType: 'flat', discountValue: 150, minFare: 500, maxDiscount: 150, active: true },
     ],
     banners: [
-      { id: 'bnr-1', title: 'TN RIDE Express', subtitle: 'Zero surge local autos & cabs across Tamil Nadu', badge: 'FLAT ₹50 OFF • CODE: TNRIDE50', theme: 'yellow' },
-      { id: 'bnr-2', title: 'Hill Station Specials', subtitle: 'Ooty, Kodaikanal & Yercaud outstation packages', badge: 'STARTING ₹2,199', theme: 'dark' },
+      { id: 'bnr-1', title: 'TN RIDE Express', subtitle: 'Zero surge local autos & cabs across Tamil Nadu', badge: 'FLAT ₹50 OFF • CODE: TNRIDE50', theme: 'yellow', active: true },
+      { id: 'bnr-2', title: 'Hill Station Specials', subtitle: 'Ooty, Kodaikanal & Yercaud outstation packages', badge: 'STARTING ₹2,199', theme: 'dark', active: true },
     ],
+    destinations: [
+      { id: 'dest-yercaud', cityId: 'city-salem', name: 'Yercaud', nameTa: 'ஏற்காடு', lat: 11.7753, lng: 78.2093 },
+      { id: 'dest-ooty', cityId: 'city-ooty', name: 'Ooty Lake', nameTa: 'ஊட்டி ஏரி', lat: 11.4102, lng: 76.695 },
+      { id: 'dest-marina', cityId: 'city-chennai', name: 'Marina Beach', nameTa: 'மெரினா கடற்கரை', lat: 13.05, lng: 80.2824 },
+      { id: 'dest-meenakshi', cityId: 'city-madurai', name: 'Meenakshi Temple', nameTa: 'மீனாட்சி அம்மன்', lat: 9.9195, lng: 78.1193 },
+    ],
+    vehicle_categories: [
+      { id: 'auto', name: 'Auto', seats: 3, description: 'Local autos for short city hops', is_active: true },
+      { id: 'mini', name: 'Mini', seats: 4, description: 'Compact hatchbacks', is_active: true },
+      { id: 'sedan', name: 'Sedan', seats: 4, description: 'Comfort sedans', is_active: true },
+      { id: 'suv', name: 'SUV', seats: 6, description: 'Family and hill trips', is_active: true },
+      { id: 'van', name: 'Van', seats: 8, description: 'Group travel', is_active: true },
+      { id: 'tempo', name: 'Tempo Traveller', seats: 12, description: 'Large group tours', is_active: true },
+    ],
+    vehicles: [],
+    favourites: [],
+    payments: [],
+    status_history: [],
+    support_tickets: [],
     notifications: [
       { id: uuid(), user_id: custId, title: 'Welcome to TN RIDE!', message: 'Use code TNRIDE50 for ₹50 off your next ride.', read: false, created_at: nowIso() },
       { id: uuid(), user_id: drv1Id, title: 'Weekend Incentive Active', message: 'Complete 10 trips this weekend to earn ₹350 bonus.', read: false, created_at: nowIso() },
@@ -449,6 +518,8 @@ async function demoQuery(text, params = []) {
           phone: u.phone,
           home_address: u.home_address,
           work_address: u.work_address,
+          is_active: u.is_active !== false,
+          is_verified: Boolean(u.is_verified),
           created_at: u.created_at,
         })),
     };
@@ -954,6 +1025,46 @@ async function demoQuery(text, params = []) {
         online_drivers: state.drivers.filter((d) => d.is_online).length,
         active_sos: state.sos_alerts.filter((s) => s.status === 'active').length,
       }],
+    };
+  }
+
+  if (sql.startsWith('UPDATE trips SET coupon_code = $1, discount_amount = $2, invoice_number = $3')) {
+    const t = state.trips.find((x) => x.id === params[5]);
+    if (!t) return { rows: [] };
+    t.coupon_code = params[0];
+    t.discount_amount = Number(params[1] || 0).toFixed(2);
+    t.invoice_number = params[2];
+    t.fare_breakdown = params[3];
+    t.rental_hours = params[4];
+    return { rows: [t] };
+  }
+  if (sql.startsWith('UPDATE users SET is_active = $1, is_verified = $2 WHERE id = $3')) {
+    const u = state.users.find((x) => x.id === params[2]);
+    if (!u) return { rows: [] };
+    u.is_active = Boolean(params[0]);
+    u.is_verified = Boolean(params[1]);
+    return { rows: [u] };
+  }
+  if (sql.startsWith('UPDATE users SET password_hash = $1 WHERE id = $2')) {
+    const u = state.users.find((x) => x.id === params[1]);
+    if (!u) return { rows: [] };
+    u.password_hash = params[0];
+    return { rows: [u] };
+  }
+  if (sql.startsWith("SELECT id, name, phone, home_address, work_address, is_active, is_verified, created_at FROM users WHERE role = 'customer'")) {
+    return {
+      rows: state.users
+        .filter((u) => u.role === 'customer')
+        .map((u) => ({
+          id: u.id,
+          name: u.name,
+          phone: u.phone,
+          home_address: u.home_address,
+          work_address: u.work_address,
+          is_active: u.is_active !== false,
+          is_verified: Boolean(u.is_verified),
+          created_at: u.created_at,
+        })),
     };
   }
 

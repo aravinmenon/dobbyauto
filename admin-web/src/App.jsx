@@ -19,6 +19,8 @@ import {
   FileBarChart,
   Bell,
   UserCheck,
+  Settings,
+  CreditCard,
 } from 'lucide-react';
 import { apiRequest, SOCKET_URL } from './api';
 import LiveMap from './components/LiveMap';
@@ -54,6 +56,17 @@ export default function App() {
   const [auditLogs, setAuditLogs] = useState([]);
   const [detailedReport, setDetailedReport] = useState(null);
   const [custSearch, setCustSearch] = useState('');
+  const [payments, setPayments] = useState([]);
+  const [vehicles, setVehicles] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [banners, setBanners] = useState([]);
+  const [destinations, setDestinations] = useState([]);
+  const [settings, setSettings] = useState(null);
+  const [resetOtp, setResetOtp] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [showReset, setShowReset] = useState(false);
+  const [newBanner, setNewBanner] = useState({ title: '', subtitle: '', badge: '', theme: 'yellow' });
+  const [newDest, setNewDest] = useState({ name: '', cityId: '' });
 
   // Forms
   const [manualBooking, setManualBooking] = useState({ customerPhone: '', customerName: '', vehicleType: 'auto', tripType: 'local', pickupAddress: 'Kaveripattinam Bus Stand', dropAddress: 'Krishnagiri Road Junction', estimatedFare: 60, paymentMethod: 'cash', driverId: '' });
@@ -70,7 +83,7 @@ export default function App() {
   const loadAll = useCallback(async () => {
     if (!token) return;
     try {
-      const [sumRes, drvRes, fareRes, tripRes, sosRes, compRes, custRes, lmRes, bkgRes, cpnRes, cityRes, pkgRes, wdRes, logRes, repRes] = await Promise.all([
+      const [sumRes, drvRes, fareRes, tripRes, sosRes, compRes, custRes, lmRes, bkgRes, cpnRes, cityRes, pkgRes, wdRes, logRes, repRes, payRes, vehRes, bnrRes, destRes, setRes] = await Promise.all([
         apiRequest('/admin/reports/summary', { token }),
         apiRequest('/admin/drivers', { token }),
         apiRequest('/admin/fares', { token }),
@@ -86,6 +99,11 @@ export default function App() {
         apiRequest('/admin/withdrawals', { token }).catch(() => ({ withdrawals: [] })),
         apiRequest('/admin/audit-logs', { token }).catch(() => ({ logs: [] })),
         apiRequest('/admin/reports/detailed', { token }).catch(() => null),
+        apiRequest('/admin/payments', { token }).catch(() => ({ payments: [] })),
+        apiRequest('/admin/vehicles', { token }).catch(() => ({ vehicles: [], categories: [] })),
+        apiRequest('/admin/banners', { token }).catch(() => ({ banners: [] })),
+        apiRequest('/admin/destinations', { token }).catch(() => ({ destinations: [] })),
+        apiRequest('/admin/settings', { token }).catch(() => null),
       ]);
       setSummary(sumRes.summary);
       setDrivers(drvRes.drivers);
@@ -102,6 +120,12 @@ export default function App() {
       setWithdrawals(wdRes.withdrawals || []);
       setAuditLogs(logRes.logs || []);
       setDetailedReport(repRes);
+      setPayments(payRes.payments || []);
+      setVehicles(vehRes.vehicles || []);
+      setCategories(vehRes.categories || []);
+      setBanners(bnrRes.banners || []);
+      setDestinations(destRes.destinations || []);
+      setSettings(setRes?.settings || null);
     } catch (err) {
       if (err.message.toLowerCase().includes('token') || err.message.toLowerCase().includes('unauthorized')) {
         localStorage.removeItem('dobby_admin_token');
@@ -214,11 +238,11 @@ export default function App() {
         <form onSubmit={handleLogin} className="card" style={{ width: 380, padding: 28 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
             <span style={{ background: '#f59e0b', padding: '6px 10px', borderRadius: 8, fontWeight: 800 }}>
-              dobbyauto
+              TN RIDE
             </span>
             <span style={{ color: '#64748b', fontSize: 13 }}>Admin Panel</span>
           </div>
-          <h2 style={{ margin: '8px 0 4px' }}>Kaveripattinam Ops Login</h2>
+          <h2 style={{ margin: '8px 0 4px' }}>Secure admin login</h2>
           <p style={{ color: '#64748b', fontSize: 13, marginBottom: 18 }}>
             Demo credentials: <code>9000000001</code> / <code>admin1234</code>
           </p>
@@ -239,6 +263,46 @@ export default function App() {
             <button type="submit" className="btn btn-primary" style={{ justifyContent: 'center', padding: 11 }}>
               Sign In to Admin Panel
             </button>
+            <button type="button" className="btn btn-outline" onClick={() => setShowReset((v) => !v)}>
+              Forgot password
+            </button>
+            {showReset && (
+              <div style={{ display: 'grid', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={async () => {
+                    try {
+                      const res = await apiRequest('/auth/admin-forgot', { method: 'POST', body: { phone } });
+                      setLoginErr('');
+                      setLoginErr(res.demoOtp ? `Reset OTP: ${res.demoOtp}` : 'OTP sent');
+                    } catch (err) {
+                      setLoginErr(err.message);
+                    }
+                  }}
+                >
+                  Send reset OTP
+                </button>
+                <input placeholder="OTP" value={resetOtp} onChange={(e) => setResetOtp(e.target.value)} />
+                <input placeholder="New password (min 8)" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={async () => {
+                    try {
+                      await apiRequest('/auth/admin-reset', { method: 'POST', body: { phone, otp: resetOtp, newPassword } });
+                      setPassword(newPassword);
+                      setShowReset(false);
+                      setLoginErr('Password updated. Sign in with the new password.');
+                    } catch (err) {
+                      setLoginErr(err.message);
+                    }
+                  }}
+                >
+                  Reset password
+                </button>
+              </div>
+            )}
           </div>
         </form>
       </div>
@@ -249,14 +313,19 @@ export default function App() {
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'customers', label: `Customers (${customers.length})`, icon: UserCheck },
     { id: 'drivers', label: `Drivers (${drivers.length})`, icon: Users },
+    { id: 'vehicles', label: 'Vehicles', icon: Car },
     { id: 'bookings', label: `Bookings (${bookings.length})`, icon: Car },
-    { id: 'live', label: `Live Tracking & SOS (${liveTrips.length})`, icon: MapPin },
-    { id: 'fares', label: 'Fares & Vehicles', icon: IndianRupee },
+    { id: 'live', label: 'Live Tracking', icon: MapPin },
+    { id: 'fares', label: 'Fare Management', icon: IndianRupee },
+    { id: 'payments', label: 'Payments', icon: CreditCard },
     { id: 'payouts', label: `Driver Payouts (${withdrawals.length})`, icon: Wallet },
-    { id: 'content', label: 'Cities & Packages', icon: Globe },
-    { id: 'coupons', label: 'Coupons & Push', icon: Tag },
-    { id: 'reports', label: 'Reports & Audit', icon: FileBarChart },
-    { id: 'complaints', label: `Complaints (${complaints.length})`, icon: MessageSquareWarning },
+    { id: 'cities', label: 'Cities', icon: Globe },
+    { id: 'packages', label: 'Travel Packages', icon: Globe },
+    { id: 'coupons', label: 'Coupons', icon: Tag },
+    { id: 'notifications', label: 'Notifications', icon: Bell },
+    { id: 'reports', label: 'Reports', icon: FileBarChart },
+    { id: 'complaints', label: `Support (${complaints.length})`, icon: MessageSquareWarning },
+    { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
   const activeSosCount = sosAlerts.filter((s) => s.status === 'active').length;
@@ -397,7 +466,7 @@ export default function App() {
             </div>
             <table>
               <thead>
-                <tr><th>Name</th><th>Phone</th><th>Saved Home</th><th>Saved Work</th><th>Joined</th></tr>
+                <tr><th>Name</th><th>Phone</th><th>Saved Home</th><th>Saved Work</th><th>Status</th><th>Joined</th><th>Actions</th></tr>
               </thead>
               <tbody>
                 {customers
@@ -408,7 +477,24 @@ export default function App() {
                       <td>{c.phone}</td>
                       <td>{c.home_address || '—'}</td>
                       <td>{c.work_address || '—'}</td>
+                      <td>{c.is_active === false ? 'Inactive' : c.is_verified ? 'Verified' : 'Active'}</td>
                       <td>{new Date(c.created_at).toLocaleDateString()}</td>
+                      <td>
+                        <button
+                          className="btn btn-outline"
+                          onClick={async () => {
+                            await apiRequest(`/admin/customers/${c.id}`, {
+                              method: 'PATCH',
+                              token,
+                              body: { isActive: c.is_active === false, isVerified: true },
+                            });
+                            showToast(c.is_active === false ? 'Customer activated' : 'Customer deactivated');
+                            loadAll();
+                          }}
+                        >
+                          {c.is_active === false ? 'Activate' : 'Deactivate'}
+                        </button>
+                      </td>
                     </tr>
                   ))}
               </tbody>
@@ -693,7 +779,60 @@ export default function App() {
           </div>
         )}
 
-        {tab === 'content' && (
+        {tab === 'vehicles' && (
+          <div className="card">
+            <h3 style={{ marginTop: 0 }}>Vehicle categories & fleet</h3>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+              {categories.map((c) => (
+                <span key={c.id} style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 999, padding: '6px 10px', fontSize: 12, fontWeight: 700 }}>
+                  {c.name} • {c.seats} seats
+                </span>
+              ))}
+            </div>
+            <table>
+              <thead><tr><th>Number</th><th>Category</th><th>Model</th><th>Seats</th><th>Available</th></tr></thead>
+              <tbody>
+                {vehicles.map((v) => (
+                  <tr key={v.id}>
+                    <td>{v.vehicle_number}</td>
+                    <td>{v.category_id}</td>
+                    <td>{v.model}</td>
+                    <td>{v.seats}</td>
+                    <td>{v.is_available ? 'Yes' : 'No'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {tab === 'payments' && (
+          <div className="card">
+            <h3 style={{ marginTop: 0 }}>Payments, refunds & settlements</h3>
+            <table>
+              <thead><tr><th>Trip</th><th>Amount</th><th>Method</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody>
+                {payments.map((p) => (
+                  <tr key={p.id}>
+                    <td style={{ fontSize: 12 }}>{p.pickup_address || p.trip_id} → {p.drop_address || ''}</td>
+                    <td>₹{p.amount}</td>
+                    <td>{p.method}</td>
+                    <td>{p.status}</td>
+                    <td>
+                      {p.status !== 'refunded' && (
+                        <button className="btn btn-outline" onClick={async () => { await apiRequest(`/admin/payments/${p.id}`, { method: 'PATCH', token, body: { status: 'refunded' } }); showToast('Marked refunded'); loadAll(); }}>
+                          Refund
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {(tab === 'cities' || tab === 'content') && (
           <div style={{ display: 'grid', gap: 16 }}>
             <div className="card" style={{ display: 'grid', gap: 10 }}>
               <h3 style={{ margin: 0 }}>Popular Tamil Nadu Cities ({cities.length})</h3>
@@ -711,7 +850,38 @@ export default function App() {
                 ))}
               </div>
             </div>
+            <div className="card" style={{ display: 'grid', gap: 10 }}>
+              <h3 style={{ margin: 0 }}>Destinations ({destinations.length})</h3>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input placeholder="Destination" value={newDest.name} onChange={(e) => setNewDest({ ...newDest, name: e.target.value })} />
+                <button className="btn btn-primary" onClick={async () => { await apiRequest('/admin/destinations', { method: 'POST', token, body: newDest }); setNewDest({ name: '', cityId: '' }); showToast('Destination added'); loadAll(); }}>Add Destination</button>
+              </div>
+              {destinations.map((d) => (
+                <div key={d.id} style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span>{d.name}</span>
+                  <button className="btn btn-danger" onClick={async () => { await apiRequest(`/admin/destinations/${d.id}`, { method: 'DELETE', token }); loadAll(); }}>Delete</button>
+                </div>
+              ))}
+            </div>
+            <div className="card" style={{ display: 'grid', gap: 10 }}>
+              <h3 style={{ margin: 0 }}>Banners ({banners.length})</h3>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <input placeholder="Title" value={newBanner.title} onChange={(e) => setNewBanner({ ...newBanner, title: e.target.value })} />
+                <input placeholder="Subtitle" value={newBanner.subtitle} onChange={(e) => setNewBanner({ ...newBanner, subtitle: e.target.value })} />
+                <button className="btn btn-primary" onClick={async () => { await apiRequest('/admin/banners', { method: 'POST', token, body: newBanner }); setNewBanner({ title: '', subtitle: '', badge: '', theme: 'yellow' }); showToast('Banner added'); loadAll(); }}>Add Banner</button>
+              </div>
+              {banners.map((b) => (
+                <div key={b.id} style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span>{b.title}</span>
+                  <button className="btn btn-danger" onClick={async () => { await apiRequest(`/admin/banners/${b.id}`, { method: 'DELETE', token }); loadAll(); }}>Delete</button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
+        {tab === 'packages' && (
+          <div style={{ display: 'grid', gap: 16 }}>
             <div className="card" style={{ display: 'grid', gap: 10 }}>
               <h3 style={{ margin: 0 }}>Travel Packages ({packages.length})</h3>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -751,17 +921,19 @@ export default function App() {
                 </div>
               ))}
             </div>
+          </div>
+        )}
 
-            <div className="card" style={{ display: 'grid', gap: 10 }}>
-              <h3 style={{ margin: 0 }}>Broadcast Push Notification</h3>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <input placeholder="Title" value={notifForm.title} onChange={(e) => setNotifForm({ ...notifForm, title: e.target.value })} />
-                <input placeholder="Message" value={notifForm.message} onChange={(e) => setNotifForm({ ...notifForm, message: e.target.value })} style={{ flex: 1 }} />
-                <select value={notifForm.targetRole} onChange={(e) => setNotifForm({ ...notifForm, targetRole: e.target.value })}>
-                  <option value="all">All Users</option><option value="customer">Customers</option><option value="driver">Drivers</option>
-                </select>
-                <button className="btn btn-primary" onClick={async () => { await apiRequest('/admin/notifications/broadcast', { method: 'POST', token, body: notifForm }); setNotifForm({ title: '', message: '', targetRole: 'all' }); showToast('Notification broadcast sent!'); loadAll(); }}>Send Push</button>
-              </div>
+        {tab === 'notifications' && (
+          <div className="card" style={{ display: 'grid', gap: 10 }}>
+            <h3 style={{ margin: 0 }}>Broadcast Push Notification</h3>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <input placeholder="Title" value={notifForm.title} onChange={(e) => setNotifForm({ ...notifForm, title: e.target.value })} />
+              <input placeholder="Message" value={notifForm.message} onChange={(e) => setNotifForm({ ...notifForm, message: e.target.value })} style={{ flex: 1 }} />
+              <select value={notifForm.targetRole} onChange={(e) => setNotifForm({ ...notifForm, targetRole: e.target.value })}>
+                <option value="all">All Users</option><option value="customer">Customers</option><option value="driver">Drivers</option>
+              </select>
+              <button className="btn btn-primary" onClick={async () => { await apiRequest('/admin/notifications/broadcast', { method: 'POST', token, body: notifForm }); setNotifForm({ title: '', message: '', targetRole: 'all' }); showToast('Notification broadcast sent!'); loadAll(); }}>Send Push</button>
             </div>
           </div>
         )}
@@ -850,6 +1022,18 @@ export default function App() {
                 </tbody>
               </table>
             )}
+          </div>
+        )}
+
+        {tab === 'settings' && (
+          <div className="card" style={{ display: 'grid', gap: 8 }}>
+            <h3 style={{ marginTop: 0 }}>Platform settings</h3>
+            <div>Platform: {settings?.platform || 'TN RIDE'}</div>
+            <div>Currency: {settings?.currency || 'INR'}</div>
+            <div>Languages: {(settings?.languages || ['en', 'ta']).join(', ')}</div>
+            <div>Maps: {settings?.maps || 'osm'} (Google key stays in environment variables)</div>
+            <div>Support: {settings?.supportPhone || '112'}</div>
+            <div>Session: JWT, 7 days. Role: admin.</div>
           </div>
         )}
       </main>

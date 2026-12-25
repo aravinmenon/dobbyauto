@@ -1,7 +1,7 @@
 const express = require('express');
 const { z } = require('zod');
 const db = require('../config/db');
-const { getDemoState } = require('../config/demoStore');
+const catalogService = require('../services/catalogService');
 const redisSvc = require('../config/redis');
 const { sendPushNotification } = require('../config/firebase');
 const { requireAuth, requireRole } = require('../middleware/auth');
@@ -33,11 +33,9 @@ const coordsSchema = z.object({
   tripType: z.enum(['local', 'outstation', 'oneway', 'roundtrip', 'rental', 'airport', 'scheduled']).default('local'),
 });
 
-function evaluateCoupon(code, fareAmount) {
+async function evaluateCoupon(code, fareAmount) {
   if (!code) return { valid: false, discountAmount: 0, coupon: null };
-  const state = getDemoState();
-  const normalized = String(code).trim().toUpperCase();
-  const coupon = (state.coupons || []).find((c) => c.code.toUpperCase() === normalized && c.active);
+  const coupon = await catalogService.findCoupon(code);
   if (!coupon) return { valid: false, discountAmount: 0, coupon: null, error: 'Invalid or expired coupon code' };
   if (fareAmount < Number(coupon.minFare || 0)) {
     return { valid: false, discountAmount: 0, coupon, error: `Minimum fare ₹${coupon.minFare} required for ${coupon.code}` };
@@ -54,10 +52,11 @@ function evaluateCoupon(code, fareAmount) {
 }
 
 // Validate coupon
-router.post('/validate-coupon', requireAuth, (req, res) => {
+router.post('/validate-coupon', requireAuth, async (req, res, next) => {
+  try {
   const { code, fare } = req.body || {};
   const fareAmount = Number(fare || 0);
-  const result = evaluateCoupon(code, fareAmount);
+  const result = await evaluateCoupon(code, fareAmount);
   if (!result.valid) {
     return res.status(400).json({ valid: false, error: result.error || 'Invalid coupon' });
   }
@@ -68,6 +67,9 @@ router.post('/validate-coupon', requireAuth, (req, res) => {
     discountAmount: result.discountAmount,
     finalFare: Math.max(20, fareAmount - result.discountAmount),
   });
+  } catch (err) {
+    return next(err);
+  }
 });
 
 // Fare estimate
@@ -87,7 +89,9 @@ router.post('/estimate', requireAuth, async (req, res, next) => {
     }
 
     const route = await fareService.getRouteDistanceKm(pickupLat, pickupLng, dropLat, dropLng);
-    const fare = fareService.calculateFare(config, route.distanceKm);
+    const fare = fareService.calculateFare(config, route.distanceKm, new Date(), {
+      rentalHours: req.body?.rentalHours,
+    });
 
     return res.json({
       vehicleType,
@@ -124,6 +128,7 @@ router.post('/', requireAuth, requireRole('customer'), async (req, res, next) =>
       passengerCount: z.number().int().min(1).max(6).optional(),
       goodsDetails: z.string().max(200).optional().or(z.literal('')),
       scheduledAt: z.string().max(40).optional().or(z.literal('')),
+      rentalHours: z.number().int().min(1).max(24).optional(),
     });
 
     const parsed = bookSchema.safeParse(req.body);
@@ -150,8 +155,9 @@ router.post('/', requireAuth, requireRole('customer'), async (req, res, next) =>
     }
 
     const route = await fareService.getRouteDistanceKm(d.pickupLat, d.pickupLng, d.dropLat, d.dropLng);
-    const { estimatedFare: rawFare } = fareService.calculateFare(config, route.distanceKm);
-    const couponEval = d.couponCode ? evaluateCoupon(d.couponCode, rawFare) : { valid: false, discountAmount: 0 };
+    const fare = fareService.calculateFare(config, route.distanceKm, new Date(), { rentalHours: d.rentalHours });
+    const rawFare = fare.estimatedFare;
+    const couponEval = d.couponCode ? await evaluateCoupon(d.couponCode, rawFare) : { valid: false, discountAmount: 0 };
     const discountAmount = couponEval.valid ? couponEval.discountAmount : 0;
     const estimatedFare = Math.max(20, rawFare - discountAmount);
 
@@ -187,10 +193,32 @@ router.post('/', requireAuth, requireRole('customer'), async (req, res, next) =>
       ]
     );
     const trip = rows[0];
+    const invoiceNumber = `INV-${String(trip.id).slice(0, 8).toUpperCase()}`;
+    trip.invoice_number = invoiceNumber;
+    trip.fare_breakdown = fare;
     if (couponEval.valid) {
       trip.coupon_code = couponEval.coupon.code;
       trip.discount_amount = discountAmount;
     }
+    await db.query(
+      `UPDATE trips SET coupon_code = $1, discount_amount = $2, invoice_number = $3, fare_breakdown = $4, rental_hours = $5 WHERE id = $6`,
+      [trip.coupon_code || null, discountAmount, invoiceNumber, JSON.stringify(fare), d.rentalHours || null, trip.id]
+    );
+    await catalogService.recordStatus({
+      tripId: trip.id,
+      status: 'requested',
+      actorRole: 'customer',
+      actorId: req.user.id,
+      note: 'Searching for driver',
+    });
+    await catalogService.recordPayment({
+      tripId: trip.id,
+      customerId: req.user.id,
+      amount: estimatedFare,
+      method: d.paymentMethod,
+      status: d.paymentMethod === 'online' ? 'authorized' : 'pending',
+      providerRef: d.paymentMethod === 'online' ? `demo-online-${trip.id.slice(0, 8)}` : null,
+    });
 
     // Find nearby drivers in Redis (within 5 km)
     const nearby = await redisSvc.findNearbyDrivers(d.pickupLat, d.pickupLng, 5, d.vehicleType, 10);
@@ -361,6 +389,13 @@ router.post('/:id/cancel', requireAuth, async (req, res, next) => {
       await redisSvc.setDriverActiveTrip(trip.driver_id, null);
     }
     await invalidateTripOtp(trip.id);
+    await catalogService.recordStatus({
+      tripId: trip.id,
+      status: 'cancelled',
+      actorRole: req.user.role,
+      actorId: req.user.id,
+      note: reason,
+    });
     stopDemoTracking(trip.id);
     getIO()?.to(`trip:${trip.id}`).emit('trip:status_changed', {
       tripId: trip.id,
@@ -507,6 +542,20 @@ router.post('/complaints', requireAuth, async (req, res, next) => {
     );
 
     return res.status(201).json({ complaint: rows[0] });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get('/:id/status-history', requireAuth, async (req, res, next) => {
+  try {
+    const { rows } = await db.query('SELECT * FROM trips WHERE id = $1', [req.params.id]);
+    const trip = rows[0];
+    if (!trip) return res.status(404).json({ error: 'Trip not found' });
+    if (req.user.role !== 'admin' && trip.customer_id !== req.user.id && trip.driver_id !== req.user.id) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+    return res.json({ history: await catalogService.listStatusHistory(trip.id) });
   } catch (err) {
     return next(err);
   }

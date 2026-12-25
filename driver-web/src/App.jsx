@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import L from 'leaflet';
 import { apiRequest, SOCKET_URL, apkDownloadUrl } from './api';
+import { STRINGS } from './i18n';
 
 function LiveMap({ trip, driverLocation }) {
   const ref = useRef(null);
@@ -63,6 +64,12 @@ export default function App() {
   const [note, setNote] = useState('');
   const [withdrawAmount, setWithdrawAmount] = useState('500');
   const [customerRating, setCustomerRating] = useState(5);
+  const s = STRINGS[lang] || STRINGS.en;
+  const expiringDocs = documents.filter((d) => {
+    if (!d.expires_at) return d.status !== 'approved';
+    const days = (new Date(d.expires_at) - Date.now()) / 86400000;
+    return days <= 30;
+  });
 
   // Driver profile form state
   const [vehicleType, setVehicleType] = useState('auto');
@@ -205,8 +212,9 @@ export default function App() {
         token,
         body: { isOnline: !driver?.is_online, lat: driverLocation.lat, lng: driverLocation.lng },
       });
-      setDriver(res.driver);
-      setNote(res.driver.is_online ? 'You are now ONLINE and visible to customers' : 'You are now OFFLINE');
+      const nextOnline = res.driver?.is_online ?? res.isOnline;
+      setDriver((prev) => ({ ...(prev || {}), ...(res.driver || {}), is_online: nextOnline }));
+      setNote(nextOnline ? 'You are now ONLINE and visible to customers' : 'You are now OFFLINE');
     } catch (err) {
       setError(err.message);
     }
@@ -350,23 +358,23 @@ export default function App() {
         <div className="main-scroll" style={{ justifyContent: 'center' }}>
           <div style={{ textAlign: 'center', marginBottom: 8 }}>
             <div style={{ display: 'inline-block', background: '#171717', color: '#FFD000', padding: '10px 18px', borderRadius: 16, fontWeight: 900, fontSize: 24 }}>
-              TN RIDE <span style={{ color: '#fff', fontSize: 13 }}>DRIVER</span>
+              {s.title}
             </div>
-            <p style={{ color: '#6b7280', fontSize: 13 }}>Tamil Nadu Partner App • Auto, Cab & Tempo</p>
+            <p style={{ color: '#6b7280', fontSize: 13 }}>{s.partner}</p>
           </div>
           {error && <div className="card" style={{ background: '#fee2e2', color: '#991b1b' }}>{error}</div>}
           {note && <div className="card" style={{ background: '#ecfdf5', color: '#065f46' }}>{note}</div>}
           <form onSubmit={login} className="card" style={{ display: 'grid', gap: 10 }}>
             <label style={{ fontSize: 12, fontWeight: 700 }}>
-              Driver Mobile (+91)
+              {s.mobile}
               <input className="input" style={{ marginTop: 4 }} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="9111111111" />
             </label>
-            <button type="button" className="btn outline" onClick={sendOtp}>Get OTP</button>
+            <button type="button" className="btn outline" onClick={sendOtp}>{s.getOtp}</button>
             <label style={{ fontSize: 12, fontWeight: 700 }}>
-              4-Digit OTP
+              {s.otp}
               <input className="input" style={{ marginTop: 4 }} value={otp} onChange={(e) => setOtp(e.target.value)} placeholder="1234" />
             </label>
-            <button type="submit" className="btn gold">Sign in as Driver</button>
+            <button type="submit" className="btn gold">{s.signIn}</button>
             {!window.Capacitor?.isNativePlatform?.() && (
               <a href={apkDownloadUrl('driver')} className="btn dark" style={{ textAlign: 'center', textDecoration: 'none' }}>
                 Download Driver APK
@@ -384,7 +392,7 @@ export default function App() {
         {/* Top Bar */}
         <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#171717', color: '#fff' }}>
           <div>
-            <div style={{ fontWeight: 900, fontSize: 17, color: '#FFD000' }}>TN RIDE DRIVER</div>
+            <div style={{ fontWeight: 900, fontSize: 17, color: '#FFD000' }}>{s.title}</div>
             <div style={{ fontSize: 12, color: '#d1d5db' }}>{user?.name || 'Partner'} • {driver?.vehicle_number || 'Setup vehicle'}</div>
           </div>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -411,7 +419,7 @@ export default function App() {
                 color: '#fff',
               }}
             >
-              {driver?.is_online ? 'ONLINE' : 'OFFLINE'}
+              {driver?.is_online ? s.online : s.offline}
             </button>
           </div>
         </div>
@@ -430,30 +438,31 @@ export default function App() {
           <div style={{ display: 'grid', gap: 12 }}>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               <div className="card" style={{ background: '#FFD000', color: '#171717' }}>
-                <div style={{ fontSize: 11, fontWeight: 700 }}>Today&apos;s Earnings</div>
+                <div style={{ fontSize: 11, fontWeight: 700 }}>{s.today}</div>
                 <div style={{ fontSize: 24, fontWeight: 900 }}>₹{earningsData?.breakdown?.daily ?? 0}</div>
               </div>
               <div className="card" style={{ background: '#171717', color: '#FFD000' }}>
-                <div style={{ fontSize: 11, color: '#d1d5db' }}>Wallet Balance</div>
+                <div style={{ fontSize: 11, color: '#d1d5db' }}>{s.wallet}</div>
                 <div style={{ fontSize: 24, fontWeight: 900 }}>₹{earningsData?.walletBalance ?? driver?.wallet_balance ?? '0.00'}</div>
               </div>
               <div className="card">
-                <div style={{ fontSize: 11, color: '#6b7280' }}>Completed Trips</div>
+                <div style={{ fontSize: 11, color: '#6b7280' }}>{s.completed}</div>
                 <div style={{ fontSize: 22, fontWeight: 900 }}>{driver?.total_trips ?? 0}</div>
               </div>
               <div className="card">
-                <div style={{ fontSize: 11, color: '#6b7280' }}>Driver Rating</div>
+                <div style={{ fontSize: 11, color: '#6b7280' }}>{s.rating}</div>
                 <div style={{ fontSize: 22, fontWeight: 900 }}>{driver?.rating_avg ?? '5.00'} ★</div>
               </div>
             </div>
 
             <div className="card" style={{ display: 'grid', gap: 8 }}>
-              <div style={{ fontWeight: 800, fontSize: 14 }}>Pending Ride Requests ({openTrips.length})</div>
+              <div style={{ fontWeight: 800, fontSize: 14 }}>{s.pending} ({openTrips.length})</div>
+              <div style={{ fontSize: 12, color: '#6b7280' }}>Distance today: {earningsData?.tripWise?.length || 0} trips</div>
               <div style={{ fontSize: 12, color: '#6b7280' }}>
                 GPS: {driverLocation.lat.toFixed(4)}, {driverLocation.lng.toFixed(4)}
               </div>
               <button className="btn gold" onClick={() => setTab('requests')}>
-                View Ride Requests ({openTrips.length})
+                {s.viewRequests} ({openTrips.length})
               </button>
             </div>
           </div>
@@ -462,7 +471,7 @@ export default function App() {
         {/* TAB 2: RIDE REQUESTS */}
         {tab === 'requests' && (
           <div style={{ display: 'grid', gap: 12 }}>
-            <h3 style={{ margin: 0 }}>Ride Request Management</h3>
+            <h3 style={{ margin: 0 }}>{s.requestTitle}</h3>
             {incoming && !activeTrip ? (
               <div className="card" style={{ border: '2px solid #FFD000', display: 'grid', gap: 10 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -478,8 +487,8 @@ export default function App() {
                 <div style={{ fontSize: 13 }}><b>Drop:</b> {incoming.drop_address}</div>
                 {incoming.rider_name && <div style={{ fontSize: 12, color: '#4b5563' }}>Customer: {incoming.rider_name} ({incoming.rider_phone}) • ★ 4.8</div>}
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <button className="btn gold" style={{ flex: 2 }} onClick={() => acceptTrip(incoming.id)}>Accept Ride</button>
-                  <button className="btn danger" style={{ flex: 1 }} onClick={() => rejectTrip(incoming.id)}>Reject</button>
+                  <button className="btn gold" style={{ flex: 2 }} onClick={() => acceptTrip(incoming.id)}>{s.accept}</button>
+                  <button className="btn danger" style={{ flex: 1 }} onClick={() => rejectTrip(incoming.id)}>{s.reject}</button>
                 </div>
               </div>
             ) : (
@@ -507,10 +516,10 @@ export default function App() {
         {/* TAB 3: ACTIVE TRIP MANAGEMENT */}
         {tab === 'trips' && (
           <div style={{ display: 'grid', gap: 12 }}>
-            <h3 style={{ margin: 0 }}>Trip Management</h3>
+            <h3 style={{ margin: 0 }}>{s.tripTitle}</h3>
             {!activeTrip ? (
               <div className="card" style={{ textAlign: 'center', color: '#6b7280' }}>
-                No active trip. Go to Ride Requests to accept a booking.
+                {s.noTrip}
               </div>
             ) : (
               <div className="card" style={{ display: 'grid', gap: 10 }}>
@@ -541,7 +550,7 @@ export default function App() {
                 </div>
 
                 {activeTrip.status === 'accepted' && (
-                  <button className="btn dark" onClick={markArrived}>Arrived at Pickup</button>
+                  <button className="btn dark" onClick={markArrived}>{s.arrived}</button>
                 )}
 
                 {['accepted', 'arrived'].includes(activeTrip.status) && (
@@ -553,7 +562,7 @@ export default function App() {
                       onChange={(e) => setRideOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                       placeholder="6-digit Trip OTP"
                     />
-                    <button className="btn gold" onClick={verifyOtpAndStart}>Verify OTP & Start Trip</button>
+                    <button className="btn gold" onClick={verifyOtpAndStart}>{s.verify}</button>
                   </div>
                 )}
 
@@ -567,8 +576,8 @@ export default function App() {
                         </button>
                       ))}
                     </div>
-                    <button className="btn gold" onClick={() => completeTrip('cash')}>Complete & Collect Cash (₹{activeTrip.estimated_fare})</button>
-                    <button className="btn dark" onClick={() => completeTrip('upi')}>Complete & Collect UPI (₹{activeTrip.estimated_fare})</button>
+                    <button className="btn gold" onClick={() => completeTrip('cash')}>{s.cash} (₹{activeTrip.estimated_fare})</button>
+                    <button className="btn dark" onClick={() => completeTrip('upi')}>{s.upi} (₹{activeTrip.estimated_fare})</button>
                   </div>
                 )}
               </div>
@@ -621,7 +630,12 @@ export default function App() {
         {/* TAB 5: PROFILE & KYC DOCUMENTS */}
         {tab === 'profile' && (
           <div style={{ display: 'grid', gap: 12 }}>
-            <h3 style={{ margin: 0 }}>Driver Profile & KYC</h3>
+            <h3 style={{ margin: 0 }}>{s.profile}</h3>
+            {expiringDocs.length > 0 && (
+              <div className="card" style={{ background: '#fef3c7', fontSize: 12, fontWeight: 700 }}>
+                {s.expiry}: {expiringDocs.map((d) => d.doc_type.toUpperCase()).join(', ')}
+              </div>
+            )}
             <form onSubmit={saveProfile} className="card" style={{ display: 'grid', gap: 10 }}>
               <label style={{ fontSize: 12, fontWeight: 700 }}>
                 Vehicle Category
@@ -664,7 +678,8 @@ export default function App() {
               ))}
             </div>
 
-            <button onClick={logout} className="btn danger">Logout</button>
+            <a href="tel:112" className="btn outline" style={{ textAlign: 'center', textDecoration: 'none' }}>{s.support} • 112</a>
+            <button onClick={logout} className="btn danger">{s.logout}</button>
           </div>
         )}
       </div>
@@ -672,11 +687,11 @@ export default function App() {
       {/* Bottom Navigation (5 Tabs) */}
       <nav className="bottom-nav">
         {[
-          { id: 'home', label: 'Home' },
-          { id: 'requests', label: 'Requests' },
-          { id: 'trips', label: 'Trips' },
-          { id: 'earnings', label: 'Earnings' },
-          { id: 'profile', label: 'Profile' },
+          { id: 'home', label: s.home },
+          { id: 'requests', label: s.requests },
+          { id: 'trips', label: s.trips },
+          { id: 'earnings', label: s.earnings },
+          { id: 'profile', label: s.profile },
         ].map((item) => (
           <button key={item.id} onClick={() => setTab(item.id)} className={`nav-btn ${tab === item.id ? 'active' : ''}`}>
             <span>{item.label}</span>
