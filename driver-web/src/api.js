@@ -15,7 +15,7 @@ export const SOCKET_URL =
   import.meta.env.VITE_SOCKET_URL || (isNativeApp() ? LIVE_ORIGIN : isLocalHost() ? 'http://localhost:4000' : window.location.origin);
 
 export function apkDownloadUrl(kind = 'driver') {
-  const file = kind === 'driver' ? 'tnride-driver-0.2.0.apk' : 'tnride-customer-0.1.2.apk';
+  const file = kind === 'driver' ? 'tnride-driver-0.2.1.apk' : 'tnride-customer-0.1.3.apk';
   const origin = isNativeApp() ? LIVE_ORIGIN : isLocalHost() ? 'http://localhost:4000' : window.location.origin;
   return `${origin}/downloads/${file}`;
 }

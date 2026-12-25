@@ -81,9 +81,21 @@ app.use('/api/v1/admin', adminRoutes);
 
 const repoRoot = path.join(__dirname, '..', '..');
 const apkFiles = {
+  'tnride-customer-0.1.3.apk': 'TN Ride Customer 0.1.3',
+  'tnride-driver-0.2.1.apk': 'TN Ride Driver 0.2.1',
   'tnride-customer-0.1.2.apk': 'TN Ride Customer 0.1.2',
   'tnride-driver-0.2.0.apk': 'TN Ride Driver 0.2.0',
 };
+
+function resolveApkPath(file) {
+  const candidates = [
+    path.join(repoRoot, 'releases', file),
+    path.join(__dirname, '..', 'releases', file),
+    path.join(process.cwd(), 'releases', file),
+    path.join(process.cwd(), '..', 'releases', file),
+  ];
+  return candidates.find((candidate) => fs.existsSync(candidate));
+}
 
 app.get('/download', (_req, res) => {
   res.type('html').send(`<!DOCTYPE html>
@@ -104,8 +116,10 @@ app.get('/download', (_req, res) => {
     <div class="card">
       <h1 style="margin:0">Download TN Ride apps</h1>
       <p style="margin:0;color:#6b7280">Install the customer app or the driver app on Android.</p>
-      <a class="gold" href="/downloads/tnride-customer-0.1.2.apk">Download Customer APK 0.1.2</a>
-      <a class="dark" href="/downloads/tnride-driver-0.2.0.apk">Download Driver APK 0.2.0</a>
+      <a class="gold" href="/downloads/tnride-customer-0.1.3.apk">Download Customer APK 0.1.3</a>
+      <a class="dark" href="/downloads/tnride-driver-0.2.1.apk">Download Driver APK 0.2.1</a>
+      <p style="margin:8px 0 0;color:#6b7280;font-size:13px">New: nearby place search, real vehicle photos, live trip OTP, and free invoice send by Email, WhatsApp, or SMS.</p>
+      <p style="margin:0;color:#6b7280;font-size:12px">Backup: <a href="https://github.com/aravinmenon/dobbyauto/raw/main/releases/tnride-customer-0.1.3.apk" style="display:inline;padding:0;background:none;color:#b45309">Customer APK on GitHub</a> · <a href="https://github.com/aravinmenon/dobbyauto/raw/main/releases/tnride-driver-0.2.1.apk" style="display:inline;padding:0;background:none;color:#b45309">Driver APK on GitHub</a></p>
     </div>
   </body>
 </html>`);
@@ -114,8 +128,10 @@ app.get('/download', (_req, res) => {
 app.get('/downloads/:file', (req, res) => {
   const file = path.basename(req.params.file);
   if (!apkFiles[file]) return res.status(404).json({ error: 'APK not found' });
-  const fullPath = path.join(repoRoot, 'releases', file);
-  if (!fs.existsSync(fullPath)) return res.status(404).json({ error: 'APK is not available yet' });
+  const fullPath = resolveApkPath(file);
+  if (!fullPath) {
+    return res.redirect(`https://github.com/aravinmenon/dobbyauto/raw/main/releases/${file}`);
+  }
   res.setHeader('Content-Type', 'application/vnd.android.package-archive');
   res.setHeader('Content-Disposition', `attachment; filename="${file}"`);
   return res.sendFile(fullPath);

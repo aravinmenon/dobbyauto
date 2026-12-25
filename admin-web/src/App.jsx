@@ -84,14 +84,14 @@ export default function App() {
     if (!token) return;
     try {
       const [sumRes, drvRes, fareRes, tripRes, sosRes, compRes, custRes, lmRes, bkgRes, cpnRes, cityRes, pkgRes, wdRes, logRes, repRes, payRes, vehRes, bnrRes, destRes, setRes] = await Promise.all([
-        apiRequest('/admin/reports/summary', { token }),
-        apiRequest('/admin/drivers', { token }),
-        apiRequest('/admin/fares', { token }),
-        apiRequest('/admin/trips/live', { token }),
-        apiRequest('/admin/sos', { token }),
-        apiRequest('/admin/complaints', { token }),
-        apiRequest('/admin/customers', { token }),
-        apiRequest('/landmarks'),
+        apiRequest('/admin/reports/summary', { token }).catch(() => ({ summary: null })),
+        apiRequest('/admin/drivers', { token }).catch(() => ({ drivers: [] })),
+        apiRequest('/admin/fares', { token }).catch(() => ({ fares: [] })),
+        apiRequest('/admin/trips/live', { token }).catch(() => ({ trips: [] })),
+        apiRequest('/admin/sos', { token }).catch(() => ({ alerts: [] })),
+        apiRequest('/admin/complaints', { token }).catch(() => ({ complaints: [] })),
+        apiRequest('/admin/customers', { token }).catch(() => ({ customers: [] })),
+        apiRequest('/landmarks').catch(() => ({ landmarks: [] })),
         apiRequest('/admin/bookings', { token }).catch(() => ({ bookings: [] })),
         apiRequest('/admin/coupons', { token }).catch(() => ({ coupons: [] })),
         apiRequest('/admin/cities', { token }).catch(() => ({ cities: [] })),

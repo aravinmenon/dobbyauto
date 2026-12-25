@@ -46,5 +46,6 @@ After deploy:
 - Customer: `https://<service>.onrender.com/`
 - Driver: `https://<service>.onrender.com/driver/`
 - Admin: `https://<service>.onrender.com/admin/`
+- APK downloads: `https://<service>.onrender.com/download`
 
 Set Render Environment to `NOTIFY_MODE=live` and add SMSGate or textbee keys from the Android gateway phone. Until those keys are present, Get OTP cannot deliver a code to the phone. See [docs/otp-templates.md](docs/otp-templates.md).
