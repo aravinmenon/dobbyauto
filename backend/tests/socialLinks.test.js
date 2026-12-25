@@ -34,7 +34,9 @@ test('public social links expose Facebook and Instagram and reject unsafe YouTub
     assert.equal(data.youtubeUrl, null);
     assert.equal(data.facebookPageReady, true);
     assert.equal(data.youtubeReady, false);
-    assert.equal(data.setupPage, '/setup/social');
+    assert.equal(data.setupPage, 'https://dobbyauto.onrender.com/setup/social');
+    assert.equal(data.adsPage, 'https://dobbyauto.onrender.com/ads');
+    assert.equal(data.liveSite, 'https://dobbyauto.onrender.com');
 
     const page = await fetch(`${baseUrl}/setup/social`);
     assert.equal(page.status, 200);

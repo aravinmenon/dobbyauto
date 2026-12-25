@@ -46,7 +46,7 @@ function socialSetupPageHtml() {
   <div class="wrap">
     <div class="card">
       <h1>Create TN Ride social pages</h1>
-      <p>Use your own Facebook, Instagram, and YouTube login. After the pages exist, paste their links into <code>backend/.env</code> and Render Environment, then restart the API.</p>
+      <p>Live TN Ride site: <a href="https://dobbyauto.onrender.com">https://dobbyauto.onrender.com</a>. Use your own Facebook, Instagram, and YouTube login. After the pages exist, paste the public URLs into Render Environment and restart the API.</p>
       <div class="row">
         <a class="btn fb" href="${escapeHtml(facebookHref)}" target="_blank" rel="noreferrer">${social.facebookPageReady ? 'Open Facebook page' : 'Create Facebook page'}</a>
         <a class="btn ig" href="${escapeHtml(instagramHref)}" target="_blank" rel="noreferrer">${social.instagramReady ? 'Open Instagram' : 'Create Instagram'}</a>
@@ -60,9 +60,9 @@ function socialSetupPageHtml() {
       <ol>
         <li>Open <a href="${escapeHtml(social.create.facebookPage)}" target="_blank" rel="noreferrer">facebook.com/pages/create</a> while signed in.</li>
         <li>Page name: <b>TN Ride</b>. Category: Taxi service or Travel company.</li>
-        <li>Add Kaveripattinam, phone, and the customer app link.</li>
+        <li>Add Kaveripattinam, phone, and <code>https://dobbyauto.onrender.com</code>.</li>
         <li>Copy the page URL, for example <code>https://www.facebook.com/tnride</code>.</li>
-        <li>Set <code>FACEBOOK_PAGE_URL=</code> that link in <code>backend/.env</code>.</li>
+        <li>Set Render Environment <code>FACEBOOK_PAGE_URL=</code> that link.</li>
       </ol>
     </div>
 
@@ -74,8 +74,8 @@ function socialSetupPageHtml() {
         <li>Switch to a professional account: Settings → Account type → Professional.</li>
         <li>Connect it to the TN Ride Facebook page in Meta Business Suite.</li>
         <li>Copy the profile URL, for example <code>https://www.instagram.com/tnride.kaveripattinam</code>.</li>
-        <li>Set <code>INSTAGRAM_URL=</code> that link.</li>
-        <li>Post the ad images from <a href="/ads">/ads</a> with the matching Instagram captions.</li>
+        <li>Set Render Environment <code>INSTAGRAM_URL=https://www.instagram.com/tnride.kaveripattinam/</code>.</li>
+        <li>Post the free PNG ads from <a href="https://dobbyauto.onrender.com/ads">https://dobbyauto.onrender.com/ads</a> as normal Instagram photos. Boost and paid Promote are not needed.</li>
       </ol>
       <p>Instagram is used for follow and share. Rider login stays on mobile OTP, Google, and Facebook.</p>
     </div>
@@ -88,18 +88,18 @@ function socialSetupPageHtml() {
         <li>Channel name: <b>TN Ride</b>.</li>
         <li>Upload a short booking demo or driver intro if you have one.</li>
         <li>Copy the channel URL, for example <code>https://www.youtube.com/@tnride</code>.</li>
-        <li>Set <code>YOUTUBE_URL=</code> that link.</li>
+        <li>Set Render Environment <code>YOUTUBE_URL=</code> that link.</li>
       </ol>
     </div>
 
     <div class="card">
       <h2>4. Facebook login for this project</h2>
-      ${statusLine(social.facebookLoginEnabled, 'Facebook App ID is saved. Live Facebook login can start.', 'Facebook App ID is empty. Login currently uses the local demo Facebook prompt.')}
+      ${statusLine(social.facebookLoginEnabled, 'Facebook App ID is saved. Live Facebook login can start.', 'Facebook App ID is empty. Live login currently uses the demo Facebook prompt.')}
       <ol>
         <li>Open <a href="${escapeHtml(social.create.metaApp)}" target="_blank" rel="noreferrer">Meta for Developers</a> and sign in.</li>
         <li>Create an app named <b>TN Ride</b>.</li>
         <li>Add the Facebook Login product.</li>
-        <li>Valid OAuth redirect URIs: <code>http://localhost:5174/</code>, <code>http://localhost:5175/</code>, and <code>https://dobbyauto.onrender.com/</code>.</li>
+        <li>Valid OAuth redirect URIs: <code>https://dobbyauto.onrender.com/</code> and <code>https://dobbyauto.onrender.com/driver/</code>.</li>
         <li>Copy App ID and App Secret into <code>FACEBOOK_APP_ID</code> and <code>FACEBOOK_APP_SECRET</code>.</li>
       </ol>
     </div>
@@ -113,36 +113,36 @@ function socialSetupPageHtml() {
         <li>Add your tester phone, then paste <code>WHATSAPP_TOKEN</code> and <code>WHATSAPP_PHONE_NUMBER_ID</code>.</li>
         <li>The temporary token expires. For a longer token, create a system user in Meta Business Settings.</li>
       </ol>
-      <p>A token cannot be created from this server. Meta issues it only after you sign in. Free OTP can also go out from the linked phone at <a href="/notify/whatsapp">/notify/whatsapp</a>.</p>
+      <p>A token cannot be created from this server. Meta issues it only after you sign in. Free OTP can also go out from the linked phone at <a href="https://dobbyauto.onrender.com/notify/whatsapp">https://dobbyauto.onrender.com/notify/whatsapp</a>.</p>
     </div>
 
     <div class="card">
       <h2>6. Google login</h2>
-      ${statusLine(social.googleLoginEnabled, 'Google Client ID is saved.', 'Google Client ID is empty. Login currently uses the local demo Google prompt.')}
+      ${statusLine(social.googleLoginEnabled, 'Google Client ID is saved.', 'Google Client ID is empty. Live login currently uses the demo Google prompt.')}
       <ol>
         <li>Open <a href="${escapeHtml(social.create.googleOAuth)}" target="_blank" rel="noreferrer">Google Cloud credentials</a>.</li>
         <li>Create an OAuth client of type Web application.</li>
-        <li>Authorized JavaScript origins: localhost 5174/5175 and https://dobbyauto.onrender.com.</li>
+        <li>Authorized JavaScript origins: <code>https://dobbyauto.onrender.com</code>.</li>
         <li>Copy the client ID into <code>GOOGLE_CLIENT_ID</code>.</li>
       </ol>
     </div>
 
     <div class="card">
       <h2>7. Free business ads on other social media</h2>
-      <p>TN Ride shows free in-app ads and a public watch page. Share those ads on WhatsApp, X, Telegram, and LinkedIn at no cost.</p>
+      <p>TN Ride shows free in-app ads and a public watch page. Share those ads on WhatsApp, X, Telegram, LinkedIn, Facebook, and Instagram at no cost. Paid Boost is optional and unused.</p>
       <ol>
-        <li>Open <a href="/ads">/ads</a> and watch the rotating TN Ride ads.</li>
+        <li>Open <a href="https://dobbyauto.onrender.com/ads">https://dobbyauto.onrender.com/ads</a> and watch the rotating TN Ride ads.</li>
         <li>Use Share this ad to post on Facebook, WhatsApp, X, Telegram, and LinkedIn.</li>
         <li>Create WhatsApp Channel, X, Telegram, and LinkedIn pages, then save the URLs.</li>
       </ol>
-      <a class="btn gold" href="/ads">Watch TN Ride ads</a>
+      <a class="btn gold" href="https://dobbyauto.onrender.com/ads">Watch TN Ride ads</a>
     </div>
 
     <div class="card">
       <h2>Save the links</h2>
-      <p>Add these to <code>backend/.env</code> after you create the pages:</p>
+      <p>Add these to Render Environment after you create the pages:</p>
       <pre>FACEBOOK_PAGE_URL=
-INSTAGRAM_URL=
+INSTAGRAM_URL=https://www.instagram.com/tnride.kaveripattinam/
 YOUTUBE_URL=
 WHATSAPP_CHANNEL_URL=
 X_URL=
@@ -153,7 +153,7 @@ FACEBOOK_APP_SECRET=
 GOOGLE_CLIENT_ID=
 WHATSAPP_TOKEN=
 WHATSAPP_PHONE_NUMBER_ID=</pre>
-      <a class="btn gold" href="/">Back to TN Ride</a>
+      <a class="btn gold" href="https://dobbyauto.onrender.com">Back to TN Ride</a>
     </div>
   </div>
 </body>

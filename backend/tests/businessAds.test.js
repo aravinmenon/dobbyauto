@@ -28,20 +28,22 @@ test('free business ads are public and the watch page can share them', async () 
     const data = await res.json();
     assert.equal(data.free, true);
     assert.equal(data.purpose, 'business');
-    assert.equal(data.watchPage, '/ads');
+    assert.equal(data.watchPage, 'https://dobbyauto.onrender.com/ads');
     assert.ok(data.ads.length >= 4);
     assert.ok(data.ads.some((ad) => ad.id === 'ad-watch'));
-    assert.ok(data.ads.every((ad) => ad.image && ad.instagramCaption));
+    assert.ok(data.ads.every((ad) => ad.image && ad.png && ad.instagramCaption));
 
     const page = await fetch(`${baseUrl}/ads`);
     assert.equal(page.status, 200);
     const html = await page.text();
     assert.match(html, /Watch TN Ride ads/);
+    assert.match(html, /No Boost/);
     assert.match(html, /facebook.com\/sharer/);
     assert.match(html, /wa.me/);
     assert.match(html, /instagram.com/);
     assert.match(html, /YouTube/);
     assert.match(html, /tnride-ad-local.svg/);
+    assert.match(html, /tnride-ad-local.png/);
 
     const creative = await fetch(`${baseUrl}/ads/creatives/tnride-ad-local.svg`);
     assert.equal(creative.status, 200);

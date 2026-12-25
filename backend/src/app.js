@@ -144,13 +144,13 @@ app.get('/download', (_req, res) => {
       <p style="margin:0;color:#6b7280;font-size:12px">Backup: <a href="https://github.com/aravinmenon/dobbyauto/raw/main/releases/tnride-customer-0.1.3.apk" style="display:inline;padding:0;background:none;color:#b45309">Customer APK on GitHub</a> · <a href="https://github.com/aravinmenon/dobbyauto/raw/main/releases/tnride-driver-0.2.1.apk" style="display:inline;padding:0;background:none;color:#b45309">Driver APK on GitHub</a></p>
       <p style="margin:8px 0 0;font-weight:800">Follow TN Ride</p>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
-        <a href="${publicSocialLinks().facebookPageUrl || '/setup/social'}" style="background:#1877F2;color:#fff">${publicSocialLinks().facebookPageReady ? 'Facebook' : 'Create Facebook'}</a>
-        <a href="${publicSocialLinks().instagramUrl || '/setup/social'}" style="background:#E1306C;color:#fff">${publicSocialLinks().instagramReady ? 'Instagram' : 'Create Instagram'}</a>
-        <a href="${publicSocialLinks().youtubeUrl || '/setup/social'}" style="background:#FF0000;color:#fff">${publicSocialLinks().youtubeReady ? 'YouTube' : 'Create YouTube'}</a>
+        <a href="${publicSocialLinks().facebookPageUrl || publicSocialLinks().setupPage}" style="background:#1877F2;color:#fff">${publicSocialLinks().facebookPageReady ? 'Facebook' : 'Create Facebook'}</a>
+        <a href="${publicSocialLinks().instagramUrl || publicSocialLinks().setupPage}" style="background:#E1306C;color:#fff">${publicSocialLinks().instagramReady ? 'Instagram' : 'Create Instagram'}</a>
+        <a href="${publicSocialLinks().youtubeUrl || publicSocialLinks().setupPage}" style="background:#FF0000;color:#fff">${publicSocialLinks().youtubeReady ? 'YouTube' : 'Create YouTube'}</a>
       </div>
-      <p style="margin:0;font-size:12px"><a href="/setup/social" style="display:inline;padding:0;background:none;color:#b45309">How to create Facebook, Instagram, and YouTube</a></p>
+      <p style="margin:0;font-size:12px"><a href="${publicSocialLinks().setupPage}" style="display:inline;padding:0;background:none;color:#b45309">How to create Facebook, Instagram, and YouTube</a></p>
       <p style="margin:8px 0 0;font-weight:800">Free business ads</p>
-      <a class="gold" href="/ads">Watch TN Ride social media ads</a>
+      <a class="gold" href="${publicSocialLinks().adsPage}">Watch TN Ride social media ads</a>
     </div>
   </body>
 </html>`);

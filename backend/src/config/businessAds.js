@@ -13,6 +13,7 @@ const BUSINESS_ADS = [
     cta: 'Book a ride',
     href: '/',
     image: '/ads/creatives/tnride-ad-local.svg',
+    png: '/ads/creatives/tnride-ad-local.png',
     instagramCaption: 'Book Auto from ₹40 in Kaveripattinam. Use code TNRIDE50. Live OTP rides with TN Ride. https://dobbyauto.onrender.com #TNRide #Kaveripattinam #Taxi',
   },
   {
@@ -27,6 +28,7 @@ const BUSINESS_ADS = [
     cta: 'Driver login',
     href: '/driver',
     image: '/ads/creatives/tnride-ad-driver.svg',
+    png: '/ads/creatives/tnride-ad-driver.png',
     instagramCaption: 'Drive with TN Ride. Accept nearby bookings in Kaveripattinam and earn every day. https://dobbyauto.onrender.com/driver #TNRideDriver #TamilNaduJobs',
   },
   {
@@ -41,6 +43,7 @@ const BUSINESS_ADS = [
     cta: 'View packages',
     href: '/',
     image: '/ads/creatives/tnride-ad-outstation.svg',
+    png: '/ads/creatives/tnride-ad-outstation.png',
     instagramCaption: 'TN Ride outstation packages to Ooty, Yercaud, Salem and Chennai from ₹2,199. https://dobbyauto.onrender.com #TNRide #Outstation',
   },
   {
@@ -55,6 +58,7 @@ const BUSINESS_ADS = [
     cta: 'Watch ads',
     href: '/ads',
     image: '/ads/creatives/tnride-ad-follow.svg',
+    png: '/ads/creatives/tnride-ad-follow.png',
     instagramCaption: 'Follow TN Ride for Kaveripattinam taxi booking. Watch our ads and book Auto, cab, van or tempo. https://dobbyauto.onrender.com/ads #TNRide',
   },
 ];
@@ -64,7 +68,7 @@ function publicBusinessAds() {
   return {
     free: true,
     purpose: 'business',
-    watchPage: '/ads',
+    watchPage: 'https://dobbyauto.onrender.com/ads',
     ads: BUSINESS_ADS,
     shareText: 'TN Ride Kaveripattinam taxi booking. Book Auto, cab, van and tempo. Watch our ads and follow TN Ride.',
     social,

@@ -54,7 +54,7 @@ function adsPageHtml() {
   <div class="wrap">
     <div class="card">
       <h1>Watch TN Ride ads</h1>
-      <p>Free business ads for TN Ride. These promote the taxi project on Facebook, Instagram, YouTube, WhatsApp, X, Telegram, and LinkedIn.</p>
+      <p>Free business ads for TN Ride. Share them as normal posts. No Boost, Promote, or payment is needed.</p>
       <img id="ad-image" class="creative" alt="TN Ride ad" />
       <div id="ad" class="ad yellow">
         <div class="badge" id="ad-badge"></div>
@@ -64,7 +64,7 @@ function adsPageHtml() {
       <p id="ad-caption"></p>
       <div class="row">
         <button class="btn gold" type="button" id="next-ad">Watch next ad</button>
-        <a class="btn gold" href="/">Book TN Ride</a>
+        <a class="btn gold" href="${site}">Book TN Ride</a>
       </div>
     </div>
     <div class="card">
@@ -78,13 +78,24 @@ function adsPageHtml() {
         <a class="btn" style="background:#E1306C" target="_blank" rel="noreferrer" href="${escapeHtml(social.instagramUrl || social.create.instagram)}">Instagram</a>
         <a class="btn" style="background:#FF0000" target="_blank" rel="noreferrer" href="${escapeHtml(social.youtubeUrl || social.create.youtube)}">YouTube</a>
       </div>
-      <p>Instagram ads are posted from the TN Ride Instagram account. Create <b>tnride</b> or <b>tnride.kaveripattinam</b>, then paste this caption with the ad image:</p>
+      <p>Post these as free Instagram photos on <b>tnride.kaveripattinam</b>. Do not use Instagram Boost or paid ads. Download the PNG, then paste this caption:</p>
       <p><b id="share-caption">${escapeHtml(shareText)}</b></p>
+      <div class="row">
+        ${data.ads.map((ad) => {
+          const png = ad.png || String(ad.image || '').replace(/\.svg$/i, '.png');
+          const href = png.startsWith('http') ? png : `${site}${png}`;
+          return `<a class="btn gold" download href="${escapeHtml(href)}">${escapeHtml(ad.title)}</a>`;
+        }).join('')}
+      </div>
     </div>
     <div class="card">
       <h2>Published ad creatives</h2>
       <div class="grid">
-        ${data.ads.map((ad) => `<div><img class="creative" alt="${escapeHtml(ad.title)}" src="${escapeHtml(ad.image)}" /><p><b>${escapeHtml(ad.title)}</b></p><p>${escapeHtml(ad.instagramCaption)}</p></div>`).join('')}
+        ${data.ads.map((ad) => {
+          const src = ad.png || ad.image;
+          const href = String(src || '').startsWith('http') ? src : `${site}${src}`;
+          return `<div><img class="creative" alt="${escapeHtml(ad.title)}" src="${escapeHtml(href)}" /><p><b>${escapeHtml(ad.title)}</b></p><p>${escapeHtml(ad.instagramCaption)}</p></div>`;
+        }).join('')}
       </div>
     </div>
     <div class="card">
@@ -92,8 +103,8 @@ function adsPageHtml() {
       <div class="row">
         ${follow.map((item) => `<a class="btn" style="background:${item.color}" target="_blank" rel="noreferrer" href="${escapeHtml(item.href)}">${escapeHtml(item.name)}</a>`).join('')}
       </div>
-      <p><a href="/setup/social">How to create Facebook, Instagram, and YouTube</a></p>
-      <p><a href="/">Back to TN Ride</a></p>
+      <p><a href="${site}/setup/social">How to create Facebook, Instagram, and YouTube</a></p>
+      <p><a href="${site}">Back to TN Ride</a></p>
     </div>
   </div>
   <script>
@@ -106,7 +117,7 @@ function adsPageHtml() {
       document.getElementById('ad-badge').textContent = ad.badge;
       document.getElementById('ad-title').textContent = ad.title;
       document.getElementById('ad-sub').textContent = ad.subtitle;
-      document.getElementById('ad-image').src = ad.image;
+      document.getElementById('ad-image').src = '${site}' + (ad.png || ad.image);
       document.getElementById('ad-caption').textContent = ad.instagramCaption || '';
       document.getElementById('share-caption').textContent = ad.instagramCaption || '';
     }

@@ -41,7 +41,7 @@ INSTAGRAM_URL=
 YOUTUBE_URL=
 ```
 
-Create the TN Ride Facebook page, Instagram profile, and YouTube channel from http://localhost:4000/setup/social, then paste the live URLs into `backend/.env`.
+Create the TN Ride Facebook page, Instagram profile, and YouTube channel from https://dobbyauto.onrender.com/setup/social, then paste the live URLs into Render Environment.
 
 `DEMO_MODE=true` runs without PostgreSQL and seeds Tamil Nadu cities, fares, coupons, packages, customers, drivers, and sample bookings.
 

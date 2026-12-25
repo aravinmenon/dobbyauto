@@ -4,8 +4,8 @@ Tamil Nadu taxi booking and travel management platform with Customer, Driver, an
 
 Full installation, test accounts, and the ride test flow: [docs/INSTALL.md](docs/INSTALL.md).  
 API reference: [docs/api-documentation.md](docs/api-documentation.md).  
-Create Facebook, Instagram, and YouTube: [docs/SOCIAL.md](docs/SOCIAL.md) or http://localhost:4000/setup/social.  
-Watch free TN Ride business ads: http://localhost:4000/ads or https://dobbyauto.onrender.com/ads.
+Create Facebook, Instagram, and YouTube: [docs/SOCIAL.md](docs/SOCIAL.md) or https://dobbyauto.onrender.com/setup/social.  
+Watch free TN Ride business ads: https://dobbyauto.onrender.com/ads.
 
 ## Local demo
 
@@ -45,9 +45,11 @@ This repo includes `render.yaml` for a single free Render web service.
 
 After deploy:
 
-- Customer: `https://<service>.onrender.com/`
-- Driver: `https://<service>.onrender.com/driver/`
-- Admin: `https://<service>.onrender.com/admin/`
-- APK downloads: `https://<service>.onrender.com/download`
+- Customer: `https://dobbyauto.onrender.com/`
+- Driver: `https://dobbyauto.onrender.com/driver/`
+- Admin: `https://dobbyauto.onrender.com/admin/`
+- APK downloads: `https://dobbyauto.onrender.com/download`
+- Social setup: `https://dobbyauto.onrender.com/setup/social`
+- Free ads: `https://dobbyauto.onrender.com/ads`
 
 Set Render Environment to `NOTIFY_MODE=live` and add SMSGate or textbee keys from the Android gateway phone. Until those keys are present, Get OTP cannot deliver a code to the phone. See [docs/otp-templates.md](docs/otp-templates.md).

@@ -1,6 +1,6 @@
 # Create TN Ride Facebook, Instagram, and YouTube
 
-Open the in-app guide: [http://localhost:4000/setup/social](http://localhost:4000/setup/social)
+Open the live guide: [https://dobbyauto.onrender.com/setup/social](https://dobbyauto.onrender.com/setup/social)
 
 These accounts must be created while you are signed in to Facebook, Instagram, and Google. The project stores only the public page links and, separately, the login keys you copy from Meta and Google.
 
@@ -9,15 +9,15 @@ These accounts must be created while you are signed in to Facebook, Instagram, a
 1. Open https://www.facebook.com/pages/create
 2. Name the page **TN Ride**
 3. Copy the page URL
-4. Set `FACEBOOK_PAGE_URL=` that URL in `backend/.env`
+4. Set Render Environment `FACEBOOK_PAGE_URL=` that URL
 
 ## 2. Instagram
 
-1. Create Instagram username `tnride.kaveripattinam` (`tnride` is not available)
-2. Switch it to a professional account
-3. Connect it to the TN Ride Facebook page
-4. Set `INSTAGRAM_URL=` the profile URL
-5. Post the ad images from `/ads` with the matching captions
+1. Open https://www.instagram.com/tnride.kaveripattinam/ (`tnride` is not available)
+2. The account is already a professional Taxi Service profile
+3. Connect it to the TN Ride Facebook page after that page exists
+4. Set Render Environment `INSTAGRAM_URL=https://www.instagram.com/tnride.kaveripattinam/`
+5. Post the free PNG ads from `/ads` as normal Instagram photos. Do not use Boost or paid Promote.
 
 Instagram is for follow and share. Customer and driver login stay on mobile OTP, Google, and Facebook.
 
@@ -25,13 +25,13 @@ Instagram is for follow and share. Customer and driver login stay on mobile OTP,
 
 1. Open https://www.youtube.com/create_channel
 2. Name the channel **TN Ride**
-3. Set `YOUTUBE_URL=` the channel URL
+3. Set Render Environment `YOUTUBE_URL=` the channel URL
 
 ## 4. Facebook login
 
 1. Open https://developers.facebook.com/apps/creation/
 2. Create app **TN Ride** and add Facebook Login
-3. Add redirect URIs for localhost and `https://dobbyauto.onrender.com/`
+3. Add redirect URIs for `https://dobbyauto.onrender.com/` and `https://dobbyauto.onrender.com/driver/`
 4. Set `FACEBOOK_APP_ID` and `FACEBOOK_APP_SECRET`
 
 ## 5. WhatsApp Cloud token
@@ -40,8 +40,8 @@ Use the same Meta app. Open WhatsApp → API Setup → Generate access token. Co
 
 ## 6. After saving
 
-Restart the backend. Customer, driver, admin, and `/download` then show Follow buttons for the saved pages.
+Restart the live API. Customer, driver, admin, and `/download` then show Follow buttons for the saved pages.
 
 ## 7. Free business ads
 
-Open [http://localhost:4000/ads](http://localhost:4000/ads) or [https://dobbyauto.onrender.com/ads](https://dobbyauto.onrender.com/ads) to watch TN Ride ads and share them on Facebook, Instagram, YouTube, WhatsApp, X, Telegram, and LinkedIn. These are free house ads for the taxi business. Optional page URLs: `WHATSAPP_CHANNEL_URL`, `X_URL`, `TELEGRAM_URL`, `LINKEDIN_URL`.
+Open [https://dobbyauto.onrender.com/ads](https://dobbyauto.onrender.com/ads) to watch TN Ride ads and share them on Facebook, Instagram, YouTube, WhatsApp, X, Telegram, and LinkedIn. These are free house ads for the taxi business. Post the PNG files as normal social posts. Paid Boost is not required. Optional page URLs: `WHATSAPP_CHANNEL_URL`, `X_URL`, `TELEGRAM_URL`, `LINKEDIN_URL`.
