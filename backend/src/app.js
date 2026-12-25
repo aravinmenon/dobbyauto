@@ -17,6 +17,7 @@ const { providerStatus } = require('./services/notifyService');
 const catalogService = require('./services/catalogService');
 const { publicSocialLinks } = require('./config/socialLinks');
 const { socialSetupPageHtml } = require('./services/socialSetupPage');
+const { emailSetupPageHtml } = require('./services/emailSetupPage');
 const { publicBusinessAds } = require('./config/businessAds');
 const { adsPageHtml } = require('./services/adsPage');
 
@@ -83,6 +84,10 @@ app.get('/api/v1/public/social', (_req, res) => {
 
 app.get('/setup/social', (_req, res) => {
   res.type('html').send(socialSetupPageHtml());
+});
+
+app.get('/setup/email', (_req, res) => {
+  res.type('html').send(emailSetupPageHtml());
 });
 
 app.get('/api/v1/public/ads', (_req, res) => {

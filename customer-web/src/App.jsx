@@ -23,7 +23,7 @@ import {
   Car,
   User,
 } from 'lucide-react';
-import { apiRequest, SOCKET_URL, apkDownloadUrl, setupSocialUrl, adsWatchUrl, whatsappLinkUrl } from './api';
+import { apiRequest, SOCKET_URL, apkDownloadUrl, setupSocialUrl, adsWatchUrl, whatsappLinkUrl, emailSetupUrl } from './api';
 import { STRINGS } from './i18n';
 import BookingMap from './components/BookingMap';
 import LocationSearch from './components/LocationSearch';
@@ -854,6 +854,14 @@ export default function App() {
               style={{ color: '#166534', fontSize: 13, fontWeight: 700, textAlign: 'center' }}
             >
               Link free WhatsApp OTP
+            </a>
+            <a
+              href={emailSetupUrl()}
+              target="_blank"
+              rel="noreferrer"
+              style={{ color: '#1d4ed8', fontSize: 13, fontWeight: 700, textAlign: 'center' }}
+            >
+              Send free email OTP
             </a>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#9ca3af', fontSize: 12, fontWeight: 600 }}>

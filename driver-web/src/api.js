@@ -34,6 +34,10 @@ export function whatsappLinkUrl() {
   return `${LIVE_ORIGIN}/notify/whatsapp`;
 }
 
+export function emailSetupUrl() {
+  return `${LIVE_ORIGIN}/setup/email`;
+}
+
 export async function apiRequest(path, { method = 'GET', token, body } = {}) {
   const res = await fetch(`${API_BASE}${path}`, {
     method,

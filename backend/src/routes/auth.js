@@ -35,11 +35,13 @@ function requireLiveOtpDelivery() {
 }
 
 const LIVE_WHATSAPP_LINK = 'https://dobbyauto.onrender.com/notify/whatsapp';
+const LIVE_EMAIL_SETUP = 'https://dobbyauto.onrender.com/setup/email';
 
 function otpDeliveryError(notify) {
   const smsError = notify.sms?.error || '';
   const whatsappError = notify.whatsapp?.error || '';
-  const raw = `${smsError} ${whatsappError}`.trim();
+  const emailError = notify.email?.error || '';
+  const raw = `${smsError} ${whatsappError} ${emailError}`.trim();
   const reasons = [];
   if (/credit is insufficient/i.test(smsError)) reasons.push('Textplate SMS credits are empty');
   if (/100 INR/i.test(smsError)) reasons.push('Fast2SMS needs a Rs.100 recharge');
@@ -47,13 +49,18 @@ function otpDeliveryError(notify) {
   if (/not linked|scan the QR|pairing code/i.test(whatsappError)) {
     reasons.push(`link free WhatsApp at ${LIVE_WHATSAPP_LINK}`);
   }
+  if (notify.email?.skipped) {
+    reasons.push(`enter your email on login for free OTP, then set Gmail SMTP at ${LIVE_EMAIL_SETUP}`);
+  } else if (emailError) {
+    reasons.push(`${emailError}. Free Gmail SMTP setup: ${LIVE_EMAIL_SETUP}`);
+  }
   if (reasons.length) {
-    return `Could not send live OTP. ${reasons.join('. ')}. Then tap Get OTP again. SMTP email also works as backup.`;
+    return `Could not send live OTP. ${reasons.join('. ')}. Then tap Get OTP again.`;
   }
   if (/credit is insufficient/i.test(raw) || /100 INR/i.test(raw) || /No enabled device/i.test(raw)) {
-    return `Could not send live OTP. Link free WhatsApp at ${LIVE_WHATSAPP_LINK}, add Textplate credits, recharge Fast2SMS with Rs.100, connect an Android SMS phone, or add SMTP email.`;
+    return `Could not send live OTP. Link free WhatsApp at ${LIVE_WHATSAPP_LINK}, add Textplate credits, recharge Fast2SMS with Rs.100, connect an Android SMS phone, or add SMTP email at ${LIVE_EMAIL_SETUP}.`;
   }
-  return raw || 'Live OTP delivery failed. Add SMS, WhatsApp, or SMTP email settings.';
+  return raw || `Live OTP delivery failed. Add SMS, WhatsApp, or SMTP email settings at ${LIVE_EMAIL_SETUP}.`;
 }
 
 function testOtpPayload(otp, phone, notify) {
