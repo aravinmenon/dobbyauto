@@ -58,7 +58,7 @@ test('ride request text includes pickup, drop, and fare without ride OTP', () =>
 });
 
 test('demo notify sends OTP over free SMS and WhatsApp fallbacks', async () => {
-  const result = await notifyPhone('9597072006', 'Your TN Ride OTP is 1234. Valid for 5 minutes.', { otp: '1234' });
+  const result = await notifyPhone('9876543210', 'Your TN Ride OTP is 1234. Valid for 5 minutes.', { otp: '1234' });
   assert.equal(result.sms.ok, true);
   assert.equal(result.whatsapp.ok, true);
   assert.equal(result.sms.provider, 'mock-sms');
@@ -79,7 +79,7 @@ test('provider status reports demo channels until live API keys are set', () => 
 test('fast2sms keys stay unused while notify mode is mock', async () => {
   process.env.FAST2SMS_API_KEY = 'test-fast2sms-key';
   const status = providerStatus();
-  const result = await notifyPhone('9597072006', 'Your TN Ride OTP is 1234. Valid for 5 minutes.', { otp: '1234' });
+  const result = await notifyPhone('9876543210', 'Your TN Ride OTP is 1234. Valid for 5 minutes.', { otp: '1234' });
   delete process.env.FAST2SMS_API_KEY;
   assert.equal(status.notifyMode, 'mock');
   assert.equal(status.liveSms, false);
@@ -92,7 +92,7 @@ test('free android sms gateway keys stay unused while notify mode is mock', asyn
   process.env.SMSGATE_PASSWORD = 'demo-pass';
   process.env.TEXTBEE_API_KEY = 'demo-textbee-key';
   const status = providerStatus();
-  const result = await notifyPhone('9597072006', 'Your TN Ride OTP is 1234. Valid for 5 minutes.', { otp: '1234' });
+  const result = await notifyPhone('9876543210', 'Your TN Ride OTP is 1234. Valid for 5 minutes.', { otp: '1234' });
   delete process.env.SMSGATE_USERNAME;
   delete process.env.SMSGATE_PASSWORD;
   delete process.env.TEXTBEE_API_KEY;
@@ -106,7 +106,7 @@ test('textplate keys stay unused while notify mode is mock', async () => {
   process.env.TEXTPLATE_API_TOKEN = 'test-token';
   process.env.TEXTPLATE_TEMPLATE_ID = 'otp-template';
   const status = providerStatus();
-  const result = await notifyPhone('9597072006', 'Your TN Ride OTP is 1234. Valid for 5 minutes.', { otp: '1234' });
+  const result = await notifyPhone('9876543210', 'Your TN Ride OTP is 1234. Valid for 5 minutes.', { otp: '1234' });
   delete process.env.TEXTPLATE_API_TOKEN;
   delete process.env.TEXTPLATE_TEMPLATE_ID;
   assert.equal(status.notifyMode, 'mock');

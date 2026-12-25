@@ -10,7 +10,7 @@ See [INSTALL.md](./INSTALL.md) for local setup, test accounts, and the ride test
 ## Test Accounts
 | Role | Phone | Password / OTP |
 |---|---|---|
-| Customer | `9876543210` / `9597072006` | OTP `1234` |
+| Customer | `9876543210` | OTP `1234` |
 | Driver | `9111111111` / `9333333333` | OTP `1234` |
 | Admin | `9000000001` | `admin1234` |
 

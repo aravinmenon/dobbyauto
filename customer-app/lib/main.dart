@@ -45,7 +45,7 @@ class _CustomerRootPageState extends State<CustomerRootPage> {
   bool _otpStep = false;
   int _tab = 0;
 
-  final _phoneCtrl = TextEditingController(text: '9597072006');
+  final _phoneCtrl = TextEditingController();
   final _nameCtrl = TextEditingController(text: 'Aravindhan');
   final _otpCtrl = TextEditingController();
   String _demoSmsBanner = '';

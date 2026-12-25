@@ -45,8 +45,8 @@ router.get('/whatsapp/page', async (_req, res, next) => {
 <body>
   <div class="card">
     <h1>Free WhatsApp Gateway</h1>
-    <p>Open WhatsApp on <b>+91 9597072006</b> → Linked devices → Link a device.</p>
-    <p>Scan the QR, or choose <b>Link with phone number instead</b> and enter the pairing code.</p>
+    <p>Open WhatsApp on the business phone → Linked devices → Link a device.</p>
+    <p>${status.pairingCode ? 'Scan the QR, or choose <b>Link with phone number instead</b> and enter the pairing code.' : 'Scan this QR with the phone. Pairing by code is paused, so use the QR now.'}</p>
     <p class="${status.ready ? 'ok' : 'wait'}">${status.ready ? `Connected as ${status.connectedNumber || 'WhatsApp'}` : `Status: ${status.state}`}</p>
     ${qrDataUrl ? `<img alt="WhatsApp QR" src="${qrDataUrl}" />` : '<p>Waiting for QR or already connected.</p>'}
     ${status.pairingCode ? `<p>Pairing code: <b style="font-size:28px;letter-spacing:2px">${status.pairingCode}</b></p>` : ''}

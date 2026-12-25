@@ -617,7 +617,7 @@ async function sendWhatsApp(phone, text, { otp } = {}) {
           ok: false,
           provider: 'whatsapp-gateway',
           live: true,
-          error: 'WhatsApp is not linked yet. Open /notify/whatsapp and scan the QR or enter the pairing code.',
+          error: 'WhatsApp is not linked yet. Open https://dobbyauto.onrender.com/notify/whatsapp and scan the QR or enter the pairing code.',
         };
       }
       return sendGatewayWhatsApp(to, text);

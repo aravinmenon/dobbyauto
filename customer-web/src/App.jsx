@@ -23,7 +23,7 @@ import {
   Car,
   User,
 } from 'lucide-react';
-import { apiRequest, SOCKET_URL, apkDownloadUrl, setupSocialUrl, adsWatchUrl } from './api';
+import { apiRequest, SOCKET_URL, apkDownloadUrl, setupSocialUrl, adsWatchUrl, whatsappLinkUrl } from './api';
 import { STRINGS } from './i18n';
 import BookingMap from './components/BookingMap';
 import LocationSearch from './components/LocationSearch';
@@ -847,6 +847,14 @@ export default function App() {
             <button onClick={requestOtp} className="tn-btn-gold">
               {s.getOtp} <ArrowRight size={18} />
             </button>
+            <a
+              href={whatsappLinkUrl()}
+              target="_blank"
+              rel="noreferrer"
+              style={{ color: '#166534', fontSize: 13, fontWeight: 700, textAlign: 'center' }}
+            >
+              Link free WhatsApp OTP
+            </a>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#9ca3af', fontSize: 12, fontWeight: 600 }}>
               <span style={{ flex: 1, height: 1, background: '#e5e7eb' }} />

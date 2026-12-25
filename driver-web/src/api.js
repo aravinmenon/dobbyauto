@@ -30,6 +30,10 @@ export function adsWatchUrl() {
   return `${origin}/ads`;
 }
 
+export function whatsappLinkUrl() {
+  return `${LIVE_ORIGIN}/notify/whatsapp`;
+}
+
 export async function apiRequest(path, { method = 'GET', token, body } = {}) {
   const res = await fetch(`${API_BASE}${path}`, {
     method,

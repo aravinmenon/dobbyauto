@@ -34,13 +34,24 @@ function requireLiveOtpDelivery() {
   return status.notifyMode === 'live' || env.nodeEnv === 'production';
 }
 
+const LIVE_WHATSAPP_LINK = 'https://dobbyauto.onrender.com/notify/whatsapp';
+
 function otpDeliveryError(notify) {
-  const raw = `${notify.sms?.error || ''} ${notify.whatsapp?.error || ''}`.trim();
-  if (/not linked|scan the QR|pairing code/i.test(notify.whatsapp?.error || '')) {
-    return 'Could not send live OTP. Link free WhatsApp at /notify/whatsapp, then tap Get OTP again. SMS credits and SMTP email also work as backup.';
+  const smsError = notify.sms?.error || '';
+  const whatsappError = notify.whatsapp?.error || '';
+  const raw = `${smsError} ${whatsappError}`.trim();
+  const reasons = [];
+  if (/credit is insufficient/i.test(smsError)) reasons.push('Textplate SMS credits are empty');
+  if (/100 INR/i.test(smsError)) reasons.push('Fast2SMS needs a Rs.100 recharge');
+  if (/No enabled device/i.test(smsError)) reasons.push('textbee has no Android SMS phone');
+  if (/not linked|scan the QR|pairing code/i.test(whatsappError)) {
+    reasons.push(`link free WhatsApp at ${LIVE_WHATSAPP_LINK}`);
+  }
+  if (reasons.length) {
+    return `Could not send live OTP. ${reasons.join('. ')}. Then tap Get OTP again. SMTP email also works as backup.`;
   }
   if (/credit is insufficient/i.test(raw) || /100 INR/i.test(raw) || /No enabled device/i.test(raw)) {
-    return 'Could not send live OTP. Link free WhatsApp at /notify/whatsapp, add Textplate credits, recharge Fast2SMS with Rs.100, connect an Android SMS phone, or add SMTP email.';
+    return `Could not send live OTP. Link free WhatsApp at ${LIVE_WHATSAPP_LINK}, add Textplate credits, recharge Fast2SMS with Rs.100, connect an Android SMS phone, or add SMTP email.`;
   }
   return raw || 'Live OTP delivery failed. Add SMS, WhatsApp, or SMTP email settings.';
 }

@@ -71,7 +71,7 @@ cd admin-web && npm install && npm run dev
 
 | Role | Phone | Login |
 |---|---|---|
-| Customer | `9876543210` or `9597072006` | Live 4-digit OTP by SMS, WhatsApp, or email |
+| Customer | `9876543210` | Live 4-digit OTP by SMS, WhatsApp, or email |
 | Driver (approved) | `9111111111` | Live 4-digit OTP by SMS, WhatsApp, or email |
 | Driver (pending) | `9333333333` | Live 4-digit OTP by SMS, WhatsApp, or email |
 | Admin | `9000000001` | Password `admin1234` |

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import L from 'leaflet';
-import { apiRequest, SOCKET_URL, apkDownloadUrl, setupSocialUrl, adsWatchUrl } from './api';
+import { apiRequest, SOCKET_URL, apkDownloadUrl, setupSocialUrl, adsWatchUrl, whatsappLinkUrl } from './api';
 import { STRINGS } from './i18n';
 import { SocialLinks } from './components/SocialLinks';
 import { BusinessAds } from './components/BusinessAds';
@@ -482,6 +482,9 @@ export default function App() {
                 <input className="input" style={{ marginTop: 4 }} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="driver@email.com" />
               </label>
               <button type="button" className="btn outline" onClick={sendOtp}>{s.getOtp}</button>
+              <a href={whatsappLinkUrl()} target="_blank" rel="noreferrer" style={{ color: '#166534', fontSize: 13, fontWeight: 700, textAlign: 'center' }}>
+                Link free WhatsApp OTP
+              </a>
               <label style={{ fontSize: 12, fontWeight: 700 }}>
                 {s.otp}
                 <input className="input" style={{ marginTop: 4 }} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="4-digit OTP" inputMode="numeric" maxLength={4} />

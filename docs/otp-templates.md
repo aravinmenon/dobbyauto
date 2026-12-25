@@ -55,7 +55,7 @@ Map the same variables in MSG91 Flow and set:
 ## Connect real providers
 
 1. Keep `NOTIFY_MODE=mock` while developing. OTP messages print in the backend console.
-2. Create a Meta WhatsApp Cloud app, add `9597072006` as a test recipient, and approve the templates above.
+2. Create a Meta WhatsApp Cloud app, add the business phone as a test recipient, and approve the templates above.
 3. Create at least one India SMS provider. For free daily SMS with no payment, use SMSGate or textbee on an Android phone. Paid/DLT options are Textplate, MSG91, Fast2SMS, 2Factor, or SendSMSnow.
 4. Set the matching keys in `.env` or in the Render service Environment page:
 
@@ -81,7 +81,7 @@ TEXTBEE_DEVICE_ID=
 TWILIO_ACCOUNT_SID=
 TWILIO_AUTH_TOKEN=
 CALLMEBOT_API_KEY=
-CALLMEBOT_PHONE=9597072006
+CALLMEBOT_PHONE=
 ```
 
 5. Restart or redeploy. Live mode tries every configured SMS provider, then every configured WhatsApp provider. If one channel fails, the other still sends, the failure is logged, and the send is retried once.

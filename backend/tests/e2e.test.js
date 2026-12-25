@@ -195,10 +195,10 @@ test('End-to-end ride lifecycle: book -> accept -> arrived -> OTP start -> compl
   assert.ok(Number(summary.data.summary.total_gmv) >= 40);
 });
 
-test('Send 4-digit OTP to 9597072006 and verify login', async () => {
+test('Send 4-digit OTP to 9876543210 and verify login', async () => {
   const sendRes = await api('/api/v1/auth/send-otp', {
     method: 'POST',
-    body: { phone: '9597072006' },
+    body: { phone: '9876543210' },
   });
   assert.equal(sendRes.status, 200);
   assert.equal(sendRes.data.ok, true);
@@ -209,9 +209,9 @@ test('Send 4-digit OTP to 9597072006 and verify login', async () => {
 
   const loginRes = await api('/api/v1/auth/login', {
     method: 'POST',
-    body: { phone: '9597072006', name: 'Demo Rider', role: 'customer', otp: sendRes.data.demoOtp },
+    body: { phone: '9876543210', name: 'Demo Rider', role: 'customer', otp: sendRes.data.demoOtp },
   });
   assert.equal(loginRes.status, 200);
-  assert.equal(loginRes.data.user.phone, '9597072006');
+  assert.equal(loginRes.data.user.phone, '9876543210');
   assert.ok(loginRes.data.token);
 });
