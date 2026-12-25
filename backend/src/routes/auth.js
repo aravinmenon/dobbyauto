@@ -62,7 +62,7 @@ router.post('/send-otp', async (req, res) => {
       : `OTP requested for +91 ${phone}`,
     notify: publicNotifyResult(notify),
     whatsappReady: status.whatsappReady,
-    ...(process.env.NODE_ENV === 'test'
+    ...(env.demoMode || env.authMode === 'dev' || process.env.NODE_ENV === 'test'
       ? {
           demoOtp: otp,
           demoSmsText: notify.liveSms

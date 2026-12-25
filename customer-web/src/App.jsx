@@ -277,7 +277,11 @@ export default function App() {
       });
       const channels = [res.liveSms ? 'SMS' : null, res.liveWhatsApp ? 'WhatsApp' : null].filter(Boolean);
       if (channels.length) {
-        setDemoSmsBanner(`OTP sent to +91 ${phone} by ${channels.join(' and ')}`);
+        setDemoSmsBanner(
+          `OTP sent to +91 ${phone} by ${channels.join(' and ')}${res.demoOtp ? ` • Demo OTP: ${res.demoOtp}` : ''}`
+        );
+      } else if (res.demoOtp) {
+        setDemoSmsBanner(`Demo OTP for +91 ${phone}: ${res.demoOtp}`);
       }
       setAuthStep('otp');
     } catch (err) {

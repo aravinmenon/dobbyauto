@@ -176,7 +176,11 @@ export default function App() {
     try {
       const res = await apiRequest('/auth/send-otp', { method: 'POST', body: { phone } });
       const channels = [res.liveSms ? 'SMS' : null, res.liveWhatsApp ? 'WhatsApp' : null].filter(Boolean);
-      setNote(channels.length ? `OTP sent to +91 ${phone} by ${channels.join(' and ')}` : `Demo OTP ready for +91 ${phone} (use 1234)`);
+      if (channels.length) {
+        setNote(`OTP sent to +91 ${phone} by ${channels.join(' and ')}${res.demoOtp ? ` • Demo OTP: ${res.demoOtp}` : ''}`);
+      } else {
+        setNote(`Demo OTP for +91 ${phone}: ${res.demoOtp || '1234'}`);
+      }
     } catch (err) {
       setError(err.message);
     }
