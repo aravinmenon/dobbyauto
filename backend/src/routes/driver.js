@@ -1,6 +1,7 @@
 const express = require('express');
 const { z } = require('zod');
 const db = require('../config/db');
+const { getDemoState } = require('../config/demoStore');
 const redisSvc = require('../config/redis');
 const { sendPushNotification } = require('../config/firebase');
 const { requireAuth, requireRole } = require('../middleware/auth');
@@ -29,10 +30,15 @@ router.post('/profile', async (req, res, next) => {
   try {
     const parsed = z
       .object({
-        vehicleType: z.enum(['auto', 'mini', 'sedan', 'suv']).default('auto'),
+        vehicleType: z.enum(['auto', 'mini', 'sedan', 'suv', 'tempo', 'van']).default('auto'),
         vehicleNumber: z.string().min(5).max(30),
         licenseNumber: z.string().min(5).max(40),
         upiId: z.string().max(100).optional(),
+        vehicleModel: z.string().max(80).optional(),
+        seatingCapacity: z.number().int().min(1).max(20).optional(),
+        bankAccount: z.string().max(30).optional(),
+        ifscCode: z.string().max(20).optional(),
+        govIdNumber: z.string().max(40).optional(),
       })
       .safeParse(req.body);
     if (!parsed.success) {
@@ -52,7 +58,16 @@ router.post('/profile', async (req, res, next) => {
       [req.user.id, d.vehicleType, d.vehicleNumber.toUpperCase(), d.licenseNumber.toUpperCase(), d.upiId || null]
     );
 
-    return res.json({ driver: rows[0] });
+    const drv = rows[0];
+    if (drv) {
+      if (d.vehicleModel !== undefined) drv.vehicle_model = d.vehicleModel;
+      if (d.seatingCapacity !== undefined) drv.seating_capacity = d.seatingCapacity;
+      if (d.bankAccount !== undefined) drv.bank_account = d.bankAccount;
+      if (d.ifscCode !== undefined) drv.ifsc_code = d.ifscCode;
+      if (d.govIdNumber !== undefined) drv.gov_id_number = d.govIdNumber;
+    }
+
+    return res.json({ driver: drv });
   } catch (err) {
     return next(err);
   }
@@ -79,8 +94,8 @@ router.get('/profile', async (req, res, next) => {
 router.post('/documents', uploadDriverDoc.single('file'), async (req, res, next) => {
   try {
     const docType = req.body?.docType;
-    if (!['dl', 'rc', 'insurance', 'permit', 'photo'].includes(docType)) {
-      return res.status(400).json({ error: 'Invalid docType (dl, rc, insurance, permit, photo)' });
+    if (!['dl', 'rc', 'insurance', 'permit', 'photo', 'gov_id', 'fitness'].includes(docType)) {
+      return res.status(400).json({ error: 'Invalid docType (dl, rc, insurance, permit, photo, gov_id, fitness)' });
     }
     if (!req.file) {
       return res.status(400).json({ error: 'Document file is required' });
@@ -435,6 +450,18 @@ router.post('/trips/:id/complete', async (req, res, next) => {
   }
 });
 
+// Reject an incoming ride request
+router.post('/trips/:id/reject', async (req, res) => {
+  const state = getDemoState();
+  state.rejected_trips = state.rejected_trips || [];
+  state.rejected_trips.push({
+    tripId: req.params.id,
+    driverId: req.user.id,
+    rejectedAt: new Date().toISOString(),
+  });
+  return res.json({ ok: true, tripId: req.params.id });
+});
+
 // Driver earnings & commission balance
 router.get('/earnings', async (req, res, next) => {
   try {
@@ -447,20 +474,79 @@ router.get('/earnings', async (req, res, next) => {
        WHERE driver_id = $1 AND status = 'completed'`,
       [req.user.id]
     );
-    const drv = await db.query('SELECT commission_balance FROM drivers WHERE user_id = $1', [req.user.id]);
+    const drv = await db.query('SELECT * FROM drivers WHERE user_id = $1', [req.user.id]);
     const ledger = await db.query(
       'SELECT * FROM commission_ledger WHERE driver_id = $1 ORDER BY created_at DESC LIMIT 20',
       [req.user.id]
     );
 
+    const state = getDemoState();
+    const myTrips = (state.trips || []).filter((t) => t.driver_id === req.user.id && t.status === 'completed');
+    const now = Date.now();
+    const dayMs = 86400000;
+    const sumSince = (ms) =>
+      myTrips
+        .filter((t) => now - new Date(t.completed_at || t.created_at).getTime() <= ms)
+        .reduce((acc, t) => acc + Number(t.final_fare || 0) - Number(t.commission_amount || 0), 0);
+
+    const dailyNet = sumSince(dayMs);
+    const weeklyNet = sumSince(7 * dayMs);
+    const monthlyNet = sumSince(30 * dayMs);
+    const withdrawals = (state.withdrawal_requests || []).filter((w) => w.driver_id === req.user.id);
+    const walletBalance = Number(drv.rows[0]?.wallet_balance || 0) + monthlyNet;
+
     return res.json({
       summary: summary.rows[0],
       commissionBalanceDue: drv.rows[0]?.commission_balance || '0.00',
+      walletBalance: walletBalance.toFixed(2),
+      breakdown: {
+        daily: Number(dailyNet.toFixed(2)),
+        weekly: Number(weeklyNet.toFixed(2)),
+        monthly: Number(monthlyNet.toFixed(2)),
+        incentives: myTrips.length >= 5 ? 350 : 0,
+      },
+      tripWise: myTrips.slice(-15).reverse().map((t) => ({
+        id: t.id,
+        pickupAddress: t.pickup_address,
+        dropAddress: t.drop_address,
+        fare: Number(t.final_fare || 0),
+        commission: Number(t.commission_amount || 0),
+        net: Number((Number(t.final_fare || 0) - Number(t.commission_amount || 0)).toFixed(2)),
+        paymentMethod: t.payment_method,
+        completedAt: t.completed_at || t.created_at,
+      })),
+      withdrawals,
       ledger: ledger.rows,
     });
   } catch (err) {
     return next(err);
   }
+});
+
+// Driver withdrawal request
+router.post('/withdraw', async (req, res) => {
+  const parsed = z
+    .object({
+      amount: z.number().positive().max(100000),
+      upiId: z.string().min(3).max(100).optional(),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Valid positive amount is required' });
+
+  const state = getDemoState();
+  const drv = (state.drivers || []).find((d) => d.user_id === req.user.id);
+  const reqItem = {
+    id: require('crypto').randomUUID(),
+    driver_id: req.user.id,
+    amount: Number(parsed.data.amount),
+    upi_id: parsed.data.upiId || drv?.upi_id || '',
+    status: 'pending',
+    created_at: new Date().toISOString(),
+    processed_at: null,
+  };
+  state.withdrawal_requests = state.withdrawal_requests || [];
+  state.withdrawal_requests.unshift(reqItem);
+  return res.status(201).json({ withdrawal: reqItem });
 });
 
 module.exports = router;

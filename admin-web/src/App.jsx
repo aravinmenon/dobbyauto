@@ -12,6 +12,13 @@ import {
   CheckCircle,
   XCircle,
   ShieldAlert,
+  Car,
+  Tag,
+  Globe,
+  Wallet,
+  FileBarChart,
+  Bell,
+  UserCheck,
 } from 'lucide-react';
 import { apiRequest, SOCKET_URL } from './api';
 import LiveMap from './components/LiveMap';
@@ -38,6 +45,23 @@ export default function App() {
   const [driverLocations, setDriverLocations] = useState({});
   const [toast, setToast] = useState('');
 
+  // Extended Admin module states
+  const [bookings, setBookings] = useState([]);
+  const [coupons, setCoupons] = useState([]);
+  const [cities, setCities] = useState([]);
+  const [packages, setPackages] = useState([]);
+  const [withdrawals, setWithdrawals] = useState([]);
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [detailedReport, setDetailedReport] = useState(null);
+  const [custSearch, setCustSearch] = useState('');
+
+  // Forms
+  const [manualBooking, setManualBooking] = useState({ customerPhone: '', customerName: '', vehicleType: 'auto', tripType: 'local', pickupAddress: 'Kaveripattinam Bus Stand', dropAddress: 'Krishnagiri Road Junction', estimatedFare: 60, paymentMethod: 'cash', driverId: '' });
+  const [newCoupon, setNewCoupon] = useState({ code: '', title: '', discountType: 'flat', discountValue: 50, minFare: 100 });
+  const [newCity, setNewCity] = useState({ name: '', tagline: '', startingFare: 149 });
+  const [newPkg, setNewPkg] = useState({ title: '', from: 'Salem', to: 'Yercaud', duration: '1 Day', vehicleType: 'sedan', price: 2499 });
+  const [notifForm, setNotifForm] = useState({ title: '', message: '', targetRole: 'all' });
+
   const showToast = (msg) => {
     setToast(msg);
     setTimeout(() => setToast(''), 3500);
@@ -46,7 +70,7 @@ export default function App() {
   const loadAll = useCallback(async () => {
     if (!token) return;
     try {
-      const [sumRes, drvRes, fareRes, tripRes, sosRes, compRes, custRes, lmRes] = await Promise.all([
+      const [sumRes, drvRes, fareRes, tripRes, sosRes, compRes, custRes, lmRes, bkgRes, cpnRes, cityRes, pkgRes, wdRes, logRes, repRes] = await Promise.all([
         apiRequest('/admin/reports/summary', { token }),
         apiRequest('/admin/drivers', { token }),
         apiRequest('/admin/fares', { token }),
@@ -55,6 +79,13 @@ export default function App() {
         apiRequest('/admin/complaints', { token }),
         apiRequest('/admin/customers', { token }),
         apiRequest('/landmarks'),
+        apiRequest('/admin/bookings', { token }).catch(() => ({ bookings: [] })),
+        apiRequest('/admin/coupons', { token }).catch(() => ({ coupons: [] })),
+        apiRequest('/admin/cities', { token }).catch(() => ({ cities: [] })),
+        apiRequest('/admin/packages', { token }).catch(() => ({ packages: [] })),
+        apiRequest('/admin/withdrawals', { token }).catch(() => ({ withdrawals: [] })),
+        apiRequest('/admin/audit-logs', { token }).catch(() => ({ logs: [] })),
+        apiRequest('/admin/reports/detailed', { token }).catch(() => null),
       ]);
       setSummary(sumRes.summary);
       setDrivers(drvRes.drivers);
@@ -64,6 +95,13 @@ export default function App() {
       setLiveTrips(tripRes.trips);
       setSosAlerts(sosRes.alerts);
       setComplaints(compRes.complaints);
+      setBookings(bkgRes.bookings || []);
+      setCoupons(cpnRes.coupons || []);
+      setCities(cityRes.cities || []);
+      setPackages(pkgRes.packages || []);
+      setWithdrawals(wdRes.withdrawals || []);
+      setAuditLogs(logRes.logs || []);
+      setDetailedReport(repRes);
     } catch (err) {
       if (err.message.toLowerCase().includes('token') || err.message.toLowerCase().includes('unauthorized')) {
         localStorage.removeItem('dobby_admin_token');
@@ -209,9 +247,15 @@ export default function App() {
 
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'customers', label: `Customers (${customers.length})`, icon: UserCheck },
     { id: 'drivers', label: `Drivers (${drivers.length})`, icon: Users },
-    { id: 'live', label: `Live Trips & SOS (${liveTrips.length})`, icon: MapPin },
-    { id: 'fares', label: 'Fares & Commission', icon: IndianRupee },
+    { id: 'bookings', label: `Bookings (${bookings.length})`, icon: Car },
+    { id: 'live', label: `Live Tracking & SOS (${liveTrips.length})`, icon: MapPin },
+    { id: 'fares', label: 'Fares & Vehicles', icon: IndianRupee },
+    { id: 'payouts', label: `Driver Payouts (${withdrawals.length})`, icon: Wallet },
+    { id: 'content', label: 'Cities & Packages', icon: Globe },
+    { id: 'coupons', label: 'Coupons & Push', icon: Tag },
+    { id: 'reports', label: 'Reports & Audit', icon: FileBarChart },
     { id: 'complaints', label: `Complaints (${complaints.length})`, icon: MessageSquareWarning },
   ];
 
@@ -220,12 +264,12 @@ export default function App() {
   return (
     <div style={{ display: 'flex', minHeight: '100vh' }}>
       {/* Sidebar */}
-      <aside style={{ width: 240, background: '#0f172a', color: '#fff', padding: 18, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
-          <span style={{ background: '#f59e0b', color: '#0f172a', padding: '5px 10px', borderRadius: 8, fontWeight: 800 }}>
-            dobbyauto
+      <aside style={{ width: 245, background: '#171717', color: '#fff', padding: 18, display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+          <span style={{ background: '#FFD000', color: '#171717', padding: '5px 10px', borderRadius: 8, fontWeight: 900 }}>
+            TN RIDE
           </span>
-          <span style={{ fontSize: 12, color: '#94a3b8' }}>Kaveripattinam</span>
+          <span style={{ fontSize: 12, color: '#9ca3af' }}>Admin Portal</span>
         </div>
 
         {navItems.map((item) => {
@@ -289,31 +333,177 @@ export default function App() {
 
         {tab === 'dashboard' && summary && (
           <div style={{ display: 'grid', gap: 20 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 14 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
               <div className="card">
-                <div style={{ color: '#64748b', fontSize: 12 }}>Today's Completed Rides</div>
-                <div style={{ fontSize: 28, fontWeight: 800, marginTop: 4 }}>{summary.today_completed_trips}</div>
-                <div style={{ fontSize: 12, color: '#64748b' }}>Total: {summary.total_completed_trips}</div>
+                <div style={{ color: '#64748b', fontSize: 12 }}>Customers / Drivers</div>
+                <div style={{ fontSize: 26, fontWeight: 800, marginTop: 4 }}>{summary.total_customers ?? customers.length} / {summary.total_drivers ?? drivers.length}</div>
+                <div style={{ fontSize: 12, color: '#d97706' }}>Pending Approvals: {summary.pending_drivers ?? 0}</div>
               </div>
               <div className="card">
-                <div style={{ color: '#64748b', fontSize: 12 }}>Total Ride GMV</div>
-                <div style={{ fontSize: 28, fontWeight: 800, marginTop: 4 }}>₹{summary.total_gmv}</div>
+                <div style={{ color: '#64748b', fontSize: 12 }}>Completed / Active Trips</div>
+                <div style={{ fontSize: 26, fontWeight: 800, marginTop: 4 }}>{summary.total_completed_trips} / {summary.active_trips ?? liveTrips.length}</div>
+                <div style={{ fontSize: 12, color: '#dc2626' }}>Cancelled: {summary.cancelled_trips ?? 0}</div>
               </div>
               <div className="card">
-                <div style={{ color: '#64748b', fontSize: 12 }}>Platform Commission</div>
-                <div style={{ fontSize: 28, fontWeight: 800, marginTop: 4, color: '#16a34a' }}>₹{summary.total_commission}</div>
+                <div style={{ color: '#64748b', fontSize: 12 }}>Total Ride Revenue (GMV)</div>
+                <div style={{ fontSize: 26, fontWeight: 800, marginTop: 4 }}>₹{summary.total_gmv}</div>
+                <div style={{ fontSize: 12, color: '#16a34a' }}>Commission: ₹{summary.total_commission}</div>
               </div>
               <div className="card">
-                <div style={{ color: '#64748b', fontSize: 12 }}>Drivers Online / Approved</div>
-                <div style={{ fontSize: 28, fontWeight: 800, marginTop: 4 }}>
+                <div style={{ color: '#64748b', fontSize: 12 }}>Online Drivers / Payouts</div>
+                <div style={{ fontSize: 26, fontWeight: 800, marginTop: 4 }}>
                   {summary.online_drivers} / {summary.approved_drivers}
                 </div>
+                <div style={{ fontSize: 12, color: '#64748b' }}>Pending Payouts: {summary.pending_payouts ?? 0}</div>
               </div>
             </div>
 
+            {detailedReport?.dailySeries && (
+              <div className="card">
+                <h3 style={{ marginTop: 0 }}>Weekly Bookings & Revenue (₹)</h3>
+                <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12, height: 150, paddingTop: 12 }}>
+                  {detailedReport.dailySeries.map((pt) => {
+                    const maxRev = Math.max(...detailedReport.dailySeries.map((x) => x.revenue), 100);
+                    const h = Math.max(16, Math.round((pt.revenue / maxRev) * 110));
+                    return (
+                      <div key={pt.label} style={{ flex: 1, textAlign: 'center' }}>
+                        <div style={{ fontSize: 10, fontWeight: 700, color: '#475569' }}>₹{pt.revenue}</div>
+                        <div style={{ height: h, background: '#FFD000', border: '1px solid #171717', borderRadius: '8px 8px 0 0', margin: '4px auto 0' }} />
+                        <div style={{ fontSize: 11, fontWeight: 700, marginTop: 4 }}>{pt.label} ({pt.bookings})</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div className="card">
-              <h3 style={{ marginTop: 0 }}>Kaveripattinam Live Dispatch Map</h3>
+              <h3 style={{ marginTop: 0 }}>Tamil Nadu Live Dispatch Map</h3>
               <LiveMap trips={liveTrips} driverLocations={driverLocations} sosAlerts={sosAlerts} />
+            </div>
+          </div>
+        )}
+
+        {tab === 'customers' && (
+          <div className="card" style={{ display: 'grid', gap: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ margin: 0 }}>Customer Management ({customers.length})</h3>
+              <input
+                placeholder="Search by name or phone..."
+                value={custSearch}
+                onChange={(e) => setCustSearch(e.target.value)}
+                style={{ width: 240 }}
+              />
+            </div>
+            <table>
+              <thead>
+                <tr><th>Name</th><th>Phone</th><th>Saved Home</th><th>Saved Work</th><th>Joined</th></tr>
+              </thead>
+              <tbody>
+                {customers
+                  .filter((c) => !custSearch || `${c.name} ${c.phone}`.toLowerCase().includes(custSearch.toLowerCase()))
+                  .map((c) => (
+                    <tr key={c.id}>
+                      <td><b>{c.name}</b></td>
+                      <td>{c.phone}</td>
+                      <td>{c.home_address || '—'}</td>
+                      <td>{c.work_address || '—'}</td>
+                      <td>{new Date(c.created_at).toLocaleDateString()}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {tab === 'bookings' && (
+          <div style={{ display: 'grid', gap: 16 }}>
+            <form
+              className="card"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await apiRequest('/admin/bookings', {
+                  method: 'POST',
+                  token,
+                  body: {
+                    ...manualBooking,
+                    estimatedFare: Number(manualBooking.estimatedFare),
+                    driverId: manualBooking.driverId || undefined,
+                  },
+                });
+                showToast('Manual booking created!');
+                loadAll();
+              }}
+              style={{ display: 'grid', gap: 10 }}
+            >
+              <h3 style={{ margin: 0 }}>Create Manual Booking</h3>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
+                <input placeholder="Customer Phone" value={manualBooking.customerPhone} onChange={(e) => setManualBooking({ ...manualBooking, customerPhone: e.target.value })} required />
+                <input placeholder="Customer Name" value={manualBooking.customerName} onChange={(e) => setManualBooking({ ...manualBooking, customerName: e.target.value })} />
+                <select value={manualBooking.vehicleType} onChange={(e) => setManualBooking({ ...manualBooking, vehicleType: e.target.value })}>
+                  <option value="auto">Auto</option><option value="mini">Mini Car</option><option value="sedan">Sedan</option><option value="suv">SUV</option><option value="van">Van</option><option value="tempo">Tempo</option>
+                </select>
+                <input placeholder="Pickup" value={manualBooking.pickupAddress} onChange={(e) => setManualBooking({ ...manualBooking, pickupAddress: e.target.value })} required />
+                <input placeholder="Drop" value={manualBooking.dropAddress} onChange={(e) => setManualBooking({ ...manualBooking, dropAddress: e.target.value })} required />
+                <input type="number" placeholder="Fare ₹" value={manualBooking.estimatedFare} onChange={(e) => setManualBooking({ ...manualBooking, estimatedFare: e.target.value })} required />
+                <select value={manualBooking.driverId} onChange={(e) => setManualBooking({ ...manualBooking, driverId: e.target.value })}>
+                  <option value="">Unassigned (Open)</option>
+                  {drivers.filter((d) => d.approval_status === 'approved').map((d) => (
+                    <option key={d.user_id} value={d.user_id}>{d.name} ({d.vehicle_number})</option>
+                  ))}
+                </select>
+              </div>
+              <button type="submit" className="btn btn-primary" style={{ width: 'fit-content' }}>Create Booking</button>
+            </form>
+
+            <div className="card">
+              <h3 style={{ marginTop: 0 }}>All Bookings ({bookings.length})</h3>
+              <table>
+                <thead>
+                  <tr><th>Customer</th><th>Route</th><th>Vehicle / Type</th><th>Driver</th><th>Fare</th><th>Status</th><th>Actions</th></tr>
+                </thead>
+                <tbody>
+                  {bookings.map((b) => (
+                    <tr key={b.id}>
+                      <td><b>{b.customer_name}</b><br /><span style={{ fontSize: 11, color: '#64748b' }}>{b.customer_phone}</span></td>
+                      <td>{b.pickup_address} → {b.drop_address}</td>
+                      <td>{b.vehicle_type?.toUpperCase()} • {b.trip_type}</td>
+                      <td>{b.driver_name || 'Unassigned'}</td>
+                      <td>₹{b.final_fare || b.estimated_fare}</td>
+                      <td><span className={`badge badge-${b.status}`}>{b.status}</span></td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                          <button
+                            className="btn btn-outline"
+                            onClick={async () => {
+                              const newFare = prompt('New fare (₹):', b.final_fare || b.estimated_fare);
+                              if (!newFare) return;
+                              const reason = prompt('Reason for fare modification:', 'Admin adjustment') || 'Admin adjustment';
+                              await apiRequest(`/admin/bookings/${b.id}/fare`, { method: 'PATCH', token, body: { fare: Number(newFare), reason } });
+                              showToast('Fare updated');
+                              loadAll();
+                            }}
+                          >
+                            Edit Fare
+                          </button>
+                          {b.status !== 'cancelled' && b.status !== 'completed' && (
+                            <button
+                              className="btn btn-danger"
+                              onClick={async () => {
+                                await apiRequest(`/admin/bookings/${b.id}/status`, { method: 'PATCH', token, body: { status: 'cancelled' } });
+                                showToast('Booking cancelled');
+                                loadAll();
+                              }}
+                            >
+                              Cancel
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         )}
@@ -473,6 +663,157 @@ export default function App() {
             {fares.map((f) => (
               <FareCard key={f.id} fare={f} onSave={saveFare} />
             ))}
+          </div>
+        )}
+
+        {tab === 'payouts' && (
+          <div className="card">
+            <h3 style={{ marginTop: 0 }}>Driver Payouts & Withdrawal Requests</h3>
+            <table>
+              <thead><tr><th>Driver</th><th>Amount</th><th>UPI</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody>
+                {withdrawals.map((w) => (
+                  <tr key={w.id}>
+                    <td><b>{w.driver_name}</b> ({w.driver_phone})</td>
+                    <td><b>₹{w.amount}</b></td>
+                    <td>{w.upi_id}</td>
+                    <td><span className={`badge badge-${w.status}`}>{w.status}</span></td>
+                    <td>
+                      {w.status === 'pending' && (
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button className="btn btn-success" onClick={async () => { await apiRequest(`/admin/withdrawals/${w.id}`, { method: 'PATCH', token, body: { status: 'paid' } }); showToast('Marked paid'); loadAll(); }}>Mark Paid</button>
+                          <button className="btn btn-danger" onClick={async () => { await apiRequest(`/admin/withdrawals/${w.id}`, { method: 'PATCH', token, body: { status: 'rejected' } }); showToast('Rejected'); loadAll(); }}>Reject</button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {tab === 'content' && (
+          <div style={{ display: 'grid', gap: 16 }}>
+            <div className="card" style={{ display: 'grid', gap: 10 }}>
+              <h3 style={{ margin: 0 }}>Popular Tamil Nadu Cities ({cities.length})</h3>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input placeholder="City Name" value={newCity.name} onChange={(e) => setNewCity({ ...newCity, name: e.target.value })} />
+                <input placeholder="Tagline" value={newCity.tagline} onChange={(e) => setNewCity({ ...newCity, tagline: e.target.value })} />
+                <input type="number" placeholder="Starting ₹" value={newCity.startingFare} onChange={(e) => setNewCity({ ...newCity, startingFare: e.target.value })} />
+                <button className="btn btn-primary" onClick={async () => { await apiRequest('/admin/cities', { method: 'POST', token, body: { ...newCity, startingFare: Number(newCity.startingFare) } }); setNewCity({ name: '', tagline: '', startingFare: 149 }); showToast('City added'); loadAll(); }}>Add City</button>
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {cities.map((c) => (
+                  <div key={c.id} style={{ padding: '6px 12px', borderRadius: 999, background: '#fffbeb', border: '1px solid #fde68a', fontSize: 12, fontWeight: 700 }}>
+                    {c.name} (₹{c.startingFare}+) <button onClick={async () => { await apiRequest(`/admin/cities/${c.id}`, { method: 'DELETE', token }); loadAll(); }} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#dc2626' }}>×</button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="card" style={{ display: 'grid', gap: 10 }}>
+              <h3 style={{ margin: 0 }}>Travel Packages ({packages.length})</h3>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <input placeholder="Package Title" value={newPkg.title} onChange={(e) => setNewPkg({ ...newPkg, title: e.target.value })} />
+                <input placeholder="From" value={newPkg.from} onChange={(e) => setNewPkg({ ...newPkg, from: e.target.value })} />
+                <input placeholder="To" value={newPkg.to} onChange={(e) => setNewPkg({ ...newPkg, to: e.target.value })} />
+                <input type="number" placeholder="Price ₹" value={newPkg.price} onChange={(e) => setNewPkg({ ...newPkg, price: e.target.value })} />
+                <button className="btn btn-primary" onClick={async () => { await apiRequest('/admin/packages', { method: 'POST', token, body: { ...newPkg, price: Number(newPkg.price) } }); showToast('Package added'); loadAll(); }}>Add Package</button>
+              </div>
+              {packages.map((p) => (
+                <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', padding: 8, background: '#f8fafc', borderRadius: 8 }}>
+                  <span><b>{p.title}</b> ({p.from} → {p.to}) • ₹{p.price}</span>
+                  <button className="btn btn-danger" onClick={async () => { await apiRequest(`/admin/packages/${p.id}`, { method: 'DELETE', token }); loadAll(); }}>Delete</button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {tab === 'coupons' && (
+          <div style={{ display: 'grid', gap: 16 }}>
+            <div className="card" style={{ display: 'grid', gap: 10 }}>
+              <h3 style={{ margin: 0 }}>Promo Coupons ({coupons.length})</h3>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <input placeholder="Code (e.g. SALEM100)" value={newCoupon.code} onChange={(e) => setNewCoupon({ ...newCoupon, code: e.target.value })} />
+                <input placeholder="Title" value={newCoupon.title} onChange={(e) => setNewCoupon({ ...newCoupon, title: e.target.value })} />
+                <select value={newCoupon.discountType} onChange={(e) => setNewCoupon({ ...newCoupon, discountType: e.target.value })}>
+                  <option value="flat">Flat ₹</option><option value="percent">Percent %</option>
+                </select>
+                <input type="number" placeholder="Value" value={newCoupon.discountValue} onChange={(e) => setNewCoupon({ ...newCoupon, discountValue: e.target.value })} />
+                <button className="btn btn-primary" onClick={async () => { await apiRequest('/admin/coupons', { method: 'POST', token, body: { ...newCoupon, discountValue: Number(newCoupon.discountValue), minFare: Number(newCoupon.minFare) } }); setNewCoupon({ code: '', title: '', discountType: 'flat', discountValue: 50, minFare: 100 }); showToast('Coupon created'); loadAll(); }}>Add Coupon</button>
+              </div>
+              {coupons.map((c) => (
+                <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', padding: 8, background: '#f8fafc', borderRadius: 8 }}>
+                  <span><b>{c.code}</b> — {c.title} ({c.discountType === 'flat' ? `₹${c.discountValue}` : `${c.discountValue}%`} off)</span>
+                  <button className="btn btn-danger" onClick={async () => { await apiRequest(`/admin/coupons/${c.id}`, { method: 'DELETE', token }); loadAll(); }}>Delete</button>
+                </div>
+              ))}
+            </div>
+
+            <div className="card" style={{ display: 'grid', gap: 10 }}>
+              <h3 style={{ margin: 0 }}>Broadcast Push Notification</h3>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <input placeholder="Title" value={notifForm.title} onChange={(e) => setNotifForm({ ...notifForm, title: e.target.value })} />
+                <input placeholder="Message" value={notifForm.message} onChange={(e) => setNotifForm({ ...notifForm, message: e.target.value })} style={{ flex: 1 }} />
+                <select value={notifForm.targetRole} onChange={(e) => setNotifForm({ ...notifForm, targetRole: e.target.value })}>
+                  <option value="all">All Users</option><option value="customer">Customers</option><option value="driver">Drivers</option>
+                </select>
+                <button className="btn btn-primary" onClick={async () => { await apiRequest('/admin/notifications/broadcast', { method: 'POST', token, body: notifForm }); setNotifForm({ title: '', message: '', targetRole: 'all' }); showToast('Notification broadcast sent!'); loadAll(); }}>Send Push</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {tab === 'reports' && (
+          <div style={{ display: 'grid', gap: 16 }}>
+            <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <h3 style={{ margin: 0 }}>Export Reports (Excel / CSV & PDF)</h3>
+                <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>Download full booking, revenue, and commission reports.</p>
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  className="btn btn-primary"
+                  onClick={async () => {
+                    const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1'}/admin/reports/detailed?format=csv`, {
+                      headers: { Authorization: `Bearer ${token}` },
+                    });
+                    const csv = await res.text();
+                    const blob = new Blob([csv], { type: 'text/csv' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'tn-ride-report.csv';
+                    a.click();
+                  }}
+                >
+                  Export CSV / Excel
+                </button>
+                <button className="btn btn-outline" onClick={() => window.print()}>Print / Save PDF</button>
+              </div>
+            </div>
+
+            <div className="card">
+              <h3 style={{ marginTop: 0 }}>Admin Activity & Audit Logs ({auditLogs.length})</h3>
+              {auditLogs.length === 0 ? (
+                <p style={{ color: '#64748b', margin: 0 }}>No admin audit actions recorded yet.</p>
+              ) : (
+                <table>
+                  <thead><tr><th>Action</th><th>Details</th><th>Timestamp</th></tr></thead>
+                  <tbody>
+                    {auditLogs.map((l) => (
+                      <tr key={l.id}>
+                        <td><b>{l.action}</b></td>
+                        <td>{l.details}</td>
+                        <td>{new Date(l.created_at).toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
           </div>
         )}
 

@@ -4,6 +4,7 @@ const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const { z } = require('zod');
 const db = require('../config/db');
+const { getDemoState } = require('../config/demoStore');
 const env = require('../config/env');
 const { requireAuth } = require('../middleware/auth');
 const { notifyPhone, publicNotifyResult, providerStatus } = require('../services/notifyService');
@@ -367,6 +368,24 @@ router.patch('/emergency-contact', requireAuth, async (req, res, next) => {
   } catch (err) {
     return next(err);
   }
+});
+
+router.get('/notifications', requireAuth, (req, res) => {
+  const state = getDemoState();
+  const list = (state.notifications || []).filter(
+    (n) => n.user_id === req.user.id || n.user_id === 'all' || n.target_role === req.user.role
+  );
+  return res.json({ notifications: list });
+});
+
+router.post('/notifications/read', requireAuth, (req, res) => {
+  const state = getDemoState();
+  for (const n of state.notifications || []) {
+    if (n.user_id === req.user.id || n.user_id === 'all' || n.target_role === req.user.role) {
+      n.read = true;
+    }
+  }
+  return res.json({ ok: true });
 });
 
 module.exports = router;

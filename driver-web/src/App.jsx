@@ -32,41 +32,81 @@ function LiveMap({ trip, driverLocation }) {
     const points = [pickup, drop];
     if (driverLocation) {
       const here = [driverLocation.lat, driverLocation.lng];
-      L.circleMarker(here, { radius: 10, color: '#111827', fillColor: '#facc15', fillOpacity: 1 }).addTo(group);
+      L.circleMarker(here, { radius: 10, color: '#171717', fillColor: '#FFD000', fillOpacity: 1 }).addTo(group);
       points.push(here);
     }
     mapRef.current?.fitBounds(points, { padding: [24, 24], maxZoom: 16 });
   }, [trip, driverLocation]);
 
-  return <div ref={ref} style={{ height: 220, borderRadius: 16, overflow: 'hidden', border: '1px solid #e5e7eb' }} />;
+  return <div ref={ref} style={{ height: 210, borderRadius: 16, overflow: 'hidden', border: '1px solid #e5e7eb' }} />;
 }
 
 export default function App() {
+  const [lang, setLang] = useState(() => localStorage.getItem('dobby_drv_lang') || 'en');
   const [phone, setPhone] = useState('9111111111');
   const [otp, setOtp] = useState('1234');
   const [token, setToken] = useState(() => localStorage.getItem('dobby_drv_token') || '');
+  const [tab, setTab] = useState('home'); // home | requests | trips | earnings | profile
+
+  const [user, setUser] = useState(null);
   const [driver, setDriver] = useState(null);
+  const [documents, setDocuments] = useState([]);
   const [openTrips, setOpenTrips] = useState([]);
   const [incoming, setIncoming] = useState(null);
+  const [countdown, setCountdown] = useState(30);
   const [activeTrip, setActiveTrip] = useState(null);
+  const [earningsData, setEarningsData] = useState(null);
   const [rideOtp, setRideOtp] = useState('');
   const [driverLocation, setDriverLocation] = useState({ lat: 12.4231, lng: 78.2169 });
   const [distanceKm, setDistanceKm] = useState(null);
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
+  const [withdrawAmount, setWithdrawAmount] = useState('500');
+  const [customerRating, setCustomerRating] = useState(5);
+
+  // Driver profile form state
+  const [vehicleType, setVehicleType] = useState('auto');
+  const [vehicleNumber, setVehicleNumber] = useState('');
+  const [vehicleModel, setVehicleModel] = useState('');
+  const [seatingCapacity, setSeatingCapacity] = useState(3);
+  const [licenseNumber, setLicenseNumber] = useState('');
+  const [govIdNumber, setGovIdNumber] = useState('');
+  const [bankAccount, setBankAccount] = useState('');
+  const [ifscCode, setIfscCode] = useState('');
+  const [upiId, setUpiId] = useState('');
+  const [docType, setDocType] = useState('dl');
 
   const refresh = useCallback(async () => {
     if (!token) return;
     try {
-      const [profile, active, open] = await Promise.all([
+      const [meRes, profile, active, open, earn] = await Promise.all([
+        apiRequest('/auth/me', { token }),
         apiRequest('/driver/profile', { token }),
         apiRequest('/trips/active', { token }),
         apiRequest('/driver/trips/open', { token }),
+        apiRequest('/driver/earnings', { token }).catch(() => null),
       ]);
+      setUser(meRes.user);
       setDriver(profile.driver);
+      setDocuments(profile.documents || []);
+      if (profile.driver) {
+        setVehicleType(profile.driver.vehicle_type || 'auto');
+        setVehicleNumber(profile.driver.vehicle_number || '');
+        setVehicleModel(profile.driver.vehicle_model || '');
+        setSeatingCapacity(profile.driver.seating_capacity || 3);
+        setLicenseNumber(profile.driver.license_number || '');
+        setGovIdNumber(profile.driver.gov_id_number || '');
+        setBankAccount(profile.driver.bank_account || '');
+        setIfscCode(profile.driver.ifsc_code || '');
+        setUpiId(profile.driver.upi_id || '');
+      }
       setActiveTrip(active.trip);
       setOpenTrips(open.trips || []);
-      if (!incoming && open.trips?.[0] && !active.trip) setIncoming(open.trips[0]);
+      setEarningsData(earn);
+      if (!incoming && open.trips?.[0] && !active.trip) {
+        setIncoming(open.trips[0]);
+        setCountdown(30);
+      }
       if (active.trip?.id) {
         const track = await apiRequest(`/trips/${active.trip.id}/track`, { token });
         if (track.driverLocation) setDriverLocation(track.driverLocation);
@@ -94,6 +134,7 @@ export default function App() {
         estimated_fare: payload.estimatedFare,
         estimated_km: payload.estimatedKm,
         payment_method: payload.paymentMethod,
+        trip_type: payload.tripType || 'local',
         pickup_note: payload.pickupNote,
         rider_name: payload.riderName,
         rider_phone: payload.riderPhone,
@@ -101,24 +142,34 @@ export default function App() {
         goods_details: payload.goodsDetails,
         scheduled_at: payload.scheduledAt,
       });
-      setNote('New booking alert received');
+      setCountdown(30);
+      setNote('New booking alert received!');
+      setTab('requests');
     });
     socket.on('trip:driver_location', (loc) => {
       setDriverLocation({ lat: Number(loc.lat), lng: Number(loc.lng) });
     });
-    const timer = setInterval(refresh, 3000);
+    const timer = setInterval(refresh, 4000);
     return () => {
       clearInterval(timer);
       socket.disconnect();
     };
   }, [token, refresh]);
 
+  useEffect(() => {
+    if (!incoming || activeTrip) return undefined;
+    const t = setInterval(() => {
+      setCountdown((c) => (c > 0 ? c - 1 : 0));
+    }, 1000);
+    return () => clearInterval(t);
+  }, [incoming, activeTrip]);
+
   async function sendOtp() {
     setError('');
     try {
       const res = await apiRequest('/auth/send-otp', { method: 'POST', body: { phone } });
       const channels = [res.liveSms ? 'SMS' : null, res.liveWhatsApp ? 'WhatsApp' : null].filter(Boolean);
-      setNote(channels.length ? `OTP sent to +91 ${phone} by ${channels.join(' and ')}` : `OTP requested for +91 ${phone}`);
+      setNote(channels.length ? `OTP sent to +91 ${phone} by ${channels.join(' and ')}` : `Demo OTP ready for +91 ${phone} (use 1234)`);
     } catch (err) {
       setError(err.message);
     }
@@ -130,7 +181,7 @@ export default function App() {
     try {
       const res = await apiRequest('/auth/login', {
         method: 'POST',
-        body: { phone, name: 'Senthil Kumar', role: 'driver', language: 'en', otp },
+        body: { phone, role: 'driver', language: lang, otp },
       });
       localStorage.setItem('dobby_drv_token', res.token);
       setToken(res.token);
@@ -139,35 +190,48 @@ export default function App() {
     }
   }
 
-  async function goOnline() {
+  function logout() {
+    localStorage.removeItem('dobby_drv_token');
+    setToken('');
+    setDriver(null);
+    setActiveTrip(null);
+  }
+
+  async function toggleOnline() {
     setError('');
     try {
-      await apiRequest('/driver/status', {
+      const res = await apiRequest('/driver/status', {
         method: 'PATCH',
         token,
-        body: { isOnline: true, lat: driverLocation.lat, lng: driverLocation.lng },
+        body: { isOnline: !driver?.is_online, lat: driverLocation.lat, lng: driverLocation.lng },
       });
-      await apiRequest('/driver/location', {
-        method: 'POST',
-        token,
-        body: driverLocation,
-      });
-      setNote('You are online. Waiting for bookings.');
-      refresh();
+      setDriver(res.driver);
+      setNote(res.driver.is_online ? 'You are now ONLINE and visible to customers' : 'You are now OFFLINE');
     } catch (err) {
       setError(err.message);
     }
   }
 
-  async function acceptRide() {
-    if (!incoming) return;
+  async function acceptTrip(id) {
     setError('');
     try {
-      const res = await apiRequest(`/driver/trips/${incoming.id}/accept`, { method: 'POST', token });
+      const res = await apiRequest(`/driver/trips/${id}/accept`, { method: 'POST', token });
       setActiveTrip(res.trip);
       setIncoming(null);
-      setNote(`Booking confirmed for ${res.trip.pickup_address}. Customer and driver alerted.`);
-      refresh();
+      setTab('trips');
+      setNote('Booking accepted. Navigate to pickup and ask customer for 6-digit OTP.');
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function rejectTrip(id) {
+    setError('');
+    try {
+      await apiRequest(`/driver/trips/${id}/reject`, { method: 'POST', token });
+      setIncoming(null);
+      setOpenTrips((prev) => prev.filter((t) => t.id !== id));
+      setNote('Ride request rejected.');
     } catch (err) {
       setError(err.message);
     }
@@ -178,38 +242,102 @@ export default function App() {
     try {
       const res = await apiRequest(`/driver/trips/${activeTrip.id}/arrived`, { method: 'POST', token });
       setActiveTrip(res.trip);
-      setNote('Arrived at pickup. Ask customer for ride OTP.');
+      setNote('Customer notified that you have arrived.');
     } catch (err) {
       setError(err.message);
     }
   }
 
-  async function startRide() {
+  async function verifyOtpAndStart() {
     setError('');
     try {
-      const res = await apiRequest(`/driver/trips/${activeTrip.id}/start`, {
+      const res = await apiRequest(`/driver/trips/${activeTrip.id}/verify-otp`, {
         method: 'POST',
         token,
-        body: { otp: rideOtp },
+        body: { otp: rideOtp.trim() },
       });
       setActiveTrip(res.trip);
       setRideOtp('');
-      setNote('OTP verified. Ride started.');
+      setNote('OTP verified! Trip started.');
     } catch (err) {
       setError(err.message);
     }
   }
 
-  async function completeRide(method) {
+  async function completeTrip(paymentMethod = activeTrip?.payment_method || 'cash') {
     setError('');
     try {
-      const res = await apiRequest(`/driver/trips/${activeTrip.id}/complete`, {
+      await apiRequest(`/driver/trips/${activeTrip.id}/complete`, {
         method: 'POST',
         token,
-        body: { paymentMethod: method },
+        body: { finalFare: Number(activeTrip.estimated_fare), paymentMethod },
       });
-      setNote(`Ride submitted. ${res.trip.pickup_address} → ${res.trip.drop_address}. Fare ₹${res.trip.final_fare}`);
       setActiveTrip(null);
+      setNote(`Trip completed! ₹${activeTrip.estimated_fare} collected via ${paymentMethod.toUpperCase()}.`);
+      refresh();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function saveProfile(e) {
+    e.preventDefault();
+    setError('');
+    try {
+      const res = await apiRequest('/driver/profile', {
+        method: 'POST',
+        token,
+        body: {
+          vehicleType,
+          vehicleNumber,
+          vehicleModel,
+          seatingCapacity: Number(seatingCapacity),
+          licenseNumber,
+          govIdNumber,
+          bankAccount,
+          ifscCode,
+          upiId,
+        },
+      });
+      setDriver(res.driver);
+      setNote('Driver profile & vehicle details saved.');
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function uploadDocument(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError('');
+    try {
+      const form = new FormData();
+      form.append('docType', docType);
+      form.append('file', file);
+      const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1'}/driver/documents`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: form,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Upload failed');
+      setNote(`Uploaded ${docType.toUpperCase()} document.`);
+      refresh();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function requestWithdrawal(e) {
+    e.preventDefault();
+    setError('');
+    try {
+      await apiRequest('/driver/withdraw', {
+        method: 'POST',
+        token,
+        body: { amount: Number(withdrawAmount), upiId },
+      });
+      setNote(`Withdrawal request of ₹${withdrawAmount} submitted.`);
       refresh();
     } catch (err) {
       setError(err.message);
@@ -219,104 +347,342 @@ export default function App() {
   if (!token) {
     return (
       <div className="shell">
-        <h1 style={{ margin: 0 }}>TN RIDE Driver</h1>
-        <p style={{ margin: 0, color: '#6b7280' }}>Login to receive bookings, send live location, and complete rides.</p>
-        {error && <div className="card" style={{ color: '#991b1b' }}>{error}</div>}
-        {note && <div className="card">{note}</div>}
-        <form className="card" onSubmit={login} style={{ display: 'grid', gap: 10 }}>
-          <input className="input" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Driver mobile" />
-          <button type="button" className="btn outline" onClick={sendOtp}>Send OTP</button>
-          <input className="input" value={otp} onChange={(e) => setOtp(e.target.value)} placeholder="OTP 1234" />
-          <button className="btn gold" type="submit">Login as driver</button>
-        </form>
-        {!window.Capacitor?.isNativePlatform?.() && (
-          <a className="btn dark" href={apkDownloadUrl('driver')} style={{ textAlign: 'center', textDecoration: 'none' }}>
-            Download Driver APK 0.2.0
-          </a>
-        )}
+        <div className="main-scroll" style={{ justifyContent: 'center' }}>
+          <div style={{ textAlign: 'center', marginBottom: 8 }}>
+            <div style={{ display: 'inline-block', background: '#171717', color: '#FFD000', padding: '10px 18px', borderRadius: 16, fontWeight: 900, fontSize: 24 }}>
+              TN RIDE <span style={{ color: '#fff', fontSize: 13 }}>DRIVER</span>
+            </div>
+            <p style={{ color: '#6b7280', fontSize: 13 }}>Tamil Nadu Partner App • Auto, Cab & Tempo</p>
+          </div>
+          {error && <div className="card" style={{ background: '#fee2e2', color: '#991b1b' }}>{error}</div>}
+          {note && <div className="card" style={{ background: '#ecfdf5', color: '#065f46' }}>{note}</div>}
+          <form onSubmit={login} className="card" style={{ display: 'grid', gap: 10 }}>
+            <label style={{ fontSize: 12, fontWeight: 700 }}>
+              Driver Mobile (+91)
+              <input className="input" style={{ marginTop: 4 }} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="9111111111" />
+            </label>
+            <button type="button" className="btn outline" onClick={sendOtp}>Get OTP</button>
+            <label style={{ fontSize: 12, fontWeight: 700 }}>
+              4-Digit OTP
+              <input className="input" style={{ marginTop: 4 }} value={otp} onChange={(e) => setOtp(e.target.value)} placeholder="1234" />
+            </label>
+            <button type="submit" className="btn gold">Sign in as Driver</button>
+            {!window.Capacitor?.isNativePlatform?.() && (
+              <a href={apkDownloadUrl('driver')} className="btn dark" style={{ textAlign: 'center', textDecoration: 'none' }}>
+                Download Driver APK
+              </a>
+            )}
+          </form>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="shell">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div>
-          <div style={{ fontWeight: 900, fontSize: 22 }}>TN RIDE Driver</div>
-          <div style={{ fontSize: 12, color: '#6b7280' }}>{driver?.vehicle_number || 'Senthil Kumar'} • {driver?.is_online ? 'Online' : 'Offline'}</div>
+      <div className="main-scroll">
+        {/* Top Bar */}
+        <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#171717', color: '#fff' }}>
+          <div>
+            <div style={{ fontWeight: 900, fontSize: 17, color: '#FFD000' }}>TN RIDE DRIVER</div>
+            <div style={{ fontSize: 12, color: '#d1d5db' }}>{user?.name || 'Partner'} • {driver?.vehicle_number || 'Setup vehicle'}</div>
+          </div>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <button
+              onClick={() => {
+                const next = lang === 'ta' ? 'en' : 'ta';
+                setLang(next);
+                localStorage.setItem('dobby_drv_lang', next);
+              }}
+              style={{ border: '1px solid #4b5563', background: 'transparent', color: '#fff', borderRadius: 999, padding: '4px 9px', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+            >
+              {lang === 'ta' ? 'EN' : 'தமிழ்'}
+            </button>
+            <button
+              onClick={toggleOnline}
+              style={{
+                border: 'none',
+                borderRadius: 999,
+                padding: '7px 14px',
+                fontWeight: 800,
+                fontSize: 12,
+                cursor: 'pointer',
+                background: driver?.is_online ? '#22c55e' : '#ef4444',
+                color: '#fff',
+              }}
+            >
+              {driver?.is_online ? 'ONLINE' : 'OFFLINE'}
+            </button>
+          </div>
         </div>
-        <button className="btn outline" style={{ width: 'auto' }} onClick={() => { localStorage.removeItem('dobby_drv_token'); setToken(''); }}>Logout</button>
+
+        {driver?.approval_status !== 'approved' && (
+          <div className="card" style={{ background: '#fef3c7', borderColor: '#f59e0b', fontSize: 12, fontWeight: 700 }}>
+            Admin Approval Status: <span style={{ textTransform: 'uppercase' }}>{driver?.approval_status || 'pending'}</span>. Only admin-approved drivers can accept bookings.
+          </div>
+        )}
+
+        {error && <div className="card" style={{ background: '#fee2e2', color: '#991b1b', fontSize: 13 }}>{error}</div>}
+        {note && <div className="card" style={{ background: '#ecfdf5', color: '#065f46', fontSize: 13 }}>{note}</div>}
+
+        {/* TAB 1: HOME DASHBOARD */}
+        {tab === 'home' && (
+          <div style={{ display: 'grid', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div className="card" style={{ background: '#FFD000', color: '#171717' }}>
+                <div style={{ fontSize: 11, fontWeight: 700 }}>Today&apos;s Earnings</div>
+                <div style={{ fontSize: 24, fontWeight: 900 }}>₹{earningsData?.breakdown?.daily ?? 0}</div>
+              </div>
+              <div className="card" style={{ background: '#171717', color: '#FFD000' }}>
+                <div style={{ fontSize: 11, color: '#d1d5db' }}>Wallet Balance</div>
+                <div style={{ fontSize: 24, fontWeight: 900 }}>₹{earningsData?.walletBalance ?? driver?.wallet_balance ?? '0.00'}</div>
+              </div>
+              <div className="card">
+                <div style={{ fontSize: 11, color: '#6b7280' }}>Completed Trips</div>
+                <div style={{ fontSize: 22, fontWeight: 900 }}>{driver?.total_trips ?? 0}</div>
+              </div>
+              <div className="card">
+                <div style={{ fontSize: 11, color: '#6b7280' }}>Driver Rating</div>
+                <div style={{ fontSize: 22, fontWeight: 900 }}>{driver?.rating_avg ?? '5.00'} ★</div>
+              </div>
+            </div>
+
+            <div className="card" style={{ display: 'grid', gap: 8 }}>
+              <div style={{ fontWeight: 800, fontSize: 14 }}>Pending Ride Requests ({openTrips.length})</div>
+              <div style={{ fontSize: 12, color: '#6b7280' }}>
+                GPS: {driverLocation.lat.toFixed(4)}, {driverLocation.lng.toFixed(4)}
+              </div>
+              <button className="btn gold" onClick={() => setTab('requests')}>
+                View Ride Requests ({openTrips.length})
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: RIDE REQUESTS */}
+        {tab === 'requests' && (
+          <div style={{ display: 'grid', gap: 12 }}>
+            <h3 style={{ margin: 0 }}>Ride Request Management</h3>
+            {incoming && !activeTrip ? (
+              <div className="card" style={{ border: '2px solid #FFD000', display: 'grid', gap: 10 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ background: '#171717', color: '#FFD000', padding: '4px 10px', borderRadius: 999, fontSize: 11, fontWeight: 800 }}>
+                    {incoming.trip_type?.toUpperCase() || 'LOCAL'} • {incoming.estimated_km || '2.0'} km
+                  </span>
+                  <span style={{ fontWeight: 900, fontSize: 13, color: countdown < 10 ? '#dc2626' : '#171717' }}>
+                    Expires in {countdown}s
+                  </span>
+                </div>
+                <div style={{ fontWeight: 900, fontSize: 22 }}>₹{incoming.estimated_fare} <span style={{ fontSize: 12, color: '#6b7280' }}>({incoming.payment_method?.toUpperCase()})</span></div>
+                <div style={{ fontSize: 13 }}><b>Pickup:</b> {incoming.pickup_address}</div>
+                <div style={{ fontSize: 13 }}><b>Drop:</b> {incoming.drop_address}</div>
+                {incoming.rider_name && <div style={{ fontSize: 12, color: '#4b5563' }}>Customer: {incoming.rider_name} ({incoming.rider_phone}) • ★ 4.8</div>}
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button className="btn gold" style={{ flex: 2 }} onClick={() => acceptTrip(incoming.id)}>Accept Ride</button>
+                  <button className="btn danger" style={{ flex: 1 }} onClick={() => rejectTrip(incoming.id)}>Reject</button>
+                </div>
+              </div>
+            ) : (
+              <div className="card" style={{ color: '#6b7280', textAlign: 'center' }}>
+                {activeTrip ? 'You already have an active trip.' : 'No incoming ride requests right now.'}
+              </div>
+            )}
+
+            {openTrips.map((t) => (
+              <div key={t.id} className="card" style={{ display: 'grid', gap: 8 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800 }}>
+                  <span>₹{t.estimated_fare} • {t.estimated_km} km</span>
+                  <span style={{ fontSize: 11, color: '#6b7280' }}>{t.trip_type?.toUpperCase()}</span>
+                </div>
+                <div style={{ fontSize: 12 }}>{t.pickup_address} → {t.drop_address}</div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button className="btn gold" style={{ flex: 2 }} onClick={() => acceptTrip(t.id)}>Accept</button>
+                  <button className="btn outline" style={{ flex: 1 }} onClick={() => rejectTrip(t.id)}>Reject</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* TAB 3: ACTIVE TRIP MANAGEMENT */}
+        {tab === 'trips' && (
+          <div style={{ display: 'grid', gap: 12 }}>
+            <h3 style={{ margin: 0 }}>Trip Management</h3>
+            {!activeTrip ? (
+              <div className="card" style={{ textAlign: 'center', color: '#6b7280' }}>
+                No active trip. Go to Ride Requests to accept a booking.
+              </div>
+            ) : (
+              <div className="card" style={{ display: 'grid', gap: 10 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontWeight: 900, fontSize: 16 }}>Status: {activeTrip.status.toUpperCase()}</span>
+                  <span style={{ fontWeight: 900, fontSize: 18 }}>₹{activeTrip.estimated_fare}</span>
+                </div>
+                <LiveMap trip={activeTrip} driverLocation={driverLocation} />
+                {distanceKm != null && <div style={{ fontSize: 12, color: '#6b7280' }}>Distance to target: {distanceKm} km</div>}
+                <div style={{ fontSize: 13 }}><b>Pickup:</b> {activeTrip.pickup_address}</div>
+                <div style={{ fontSize: 13 }}><b>Drop:</b> {activeTrip.drop_address}</div>
+
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <a
+                    className="btn outline"
+                    style={{ textAlign: 'center', textDecoration: 'none', flex: 1 }}
+                    href={`https://www.google.com/maps/dir/?api=1&destination=${activeTrip.pickup_lat},${activeTrip.pickup_lng}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Navigate Pickup
+                  </a>
+                  {activeTrip.rider_phone && (
+                    <a className="btn dark" style={{ textAlign: 'center', textDecoration: 'none', flex: 1 }} href={`tel:${activeTrip.rider_phone}`}>
+                      Call Customer
+                    </a>
+                  )}
+                </div>
+
+                {activeTrip.status === 'accepted' && (
+                  <button className="btn dark" onClick={markArrived}>Arrived at Pickup</button>
+                )}
+
+                {['accepted', 'arrived'].includes(activeTrip.status) && (
+                  <div style={{ display: 'grid', gap: 8, borderTop: '1px solid #e5e7eb', paddingTop: 10 }}>
+                    <div style={{ fontSize: 12, fontWeight: 700 }}>Ask customer for 6-digit Trip OTP</div>
+                    <input
+                      className="input"
+                      value={rideOtp}
+                      onChange={(e) => setRideOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="6-digit Trip OTP"
+                    />
+                    <button className="btn gold" onClick={verifyOtpAndStart}>Verify OTP & Start Trip</button>
+                  </div>
+                )}
+
+                {activeTrip.status === 'started' && (
+                  <div style={{ display: 'grid', gap: 8 }}>
+                    <div style={{ fontSize: 12, fontWeight: 700 }}>Rate Customer: {'★'.repeat(customerRating)}</div>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <button key={n} type="button" onClick={() => setCustomerRating(n)} className="btn outline" style={{ padding: 6 }}>
+                          {n}★
+                        </button>
+                      ))}
+                    </div>
+                    <button className="btn gold" onClick={() => completeTrip('cash')}>Complete & Collect Cash (₹{activeTrip.estimated_fare})</button>
+                    <button className="btn dark" onClick={() => completeTrip('upi')}>Complete & Collect UPI (₹{activeTrip.estimated_fare})</button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 4: EARNINGS & PAYOUTS */}
+        {tab === 'earnings' && (
+          <div style={{ display: 'grid', gap: 12 }}>
+            <h3 style={{ margin: 0 }}>Driver Earnings & Wallet</h3>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+              <div className="card"><div style={{ fontSize: 10, color: '#6b7280' }}>Daily</div><div style={{ fontWeight: 900 }}>₹{earningsData?.breakdown?.daily ?? 0}</div></div>
+              <div className="card"><div style={{ fontSize: 10, color: '#6b7280' }}>Weekly</div><div style={{ fontWeight: 900 }}>₹{earningsData?.breakdown?.weekly ?? 0}</div></div>
+              <div className="card"><div style={{ fontSize: 10, color: '#6b7280' }}>Monthly</div><div style={{ fontWeight: 900 }}>₹{earningsData?.breakdown?.monthly ?? 0}</div></div>
+            </div>
+
+            <div className="card" style={{ display: 'grid', gap: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span>Wallet Balance</span><b>₹{earningsData?.walletBalance ?? '0.00'}</b>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span>Platform Commission Due</span><b>₹{earningsData?.commissionBalanceDue ?? '0.00'}</b>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', color: '#16a34a' }}>
+                <span>Bonus Incentives</span><b>₹{earningsData?.breakdown?.incentives ?? 0}</b>
+              </div>
+            </div>
+
+            <form onSubmit={requestWithdrawal} className="card" style={{ display: 'grid', gap: 8 }}>
+              <div style={{ fontWeight: 800, fontSize: 13 }}>Request Withdrawal to Bank / UPI</div>
+              <input className="input" type="number" value={withdrawAmount} onChange={(e) => setWithdrawAmount(e.target.value)} placeholder="Amount (₹)" />
+              <button type="submit" className="btn gold">Withdraw to {upiId || 'UPI'}</button>
+            </form>
+
+            {earningsData?.tripWise?.length > 0 && (
+              <div className="card" style={{ display: 'grid', gap: 6 }}>
+                <div style={{ fontWeight: 800, fontSize: 13 }}>Trip-wise Earnings</div>
+                {earningsData.tripWise.map((t) => (
+                  <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, borderBottom: '1px solid #f3f4f6', paddingBottom: 4 }}>
+                    <span>{t.pickupAddress} → {t.dropAddress}</span>
+                    <b>₹{t.net}</b>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 5: PROFILE & KYC DOCUMENTS */}
+        {tab === 'profile' && (
+          <div style={{ display: 'grid', gap: 12 }}>
+            <h3 style={{ margin: 0 }}>Driver Profile & KYC</h3>
+            <form onSubmit={saveProfile} className="card" style={{ display: 'grid', gap: 10 }}>
+              <label style={{ fontSize: 12, fontWeight: 700 }}>
+                Vehicle Category
+                <select className="input" style={{ marginTop: 4 }} value={vehicleType} onChange={(e) => setVehicleType(e.target.value)}>
+                  <option value="auto">Auto</option>
+                  <option value="mini">Mini Car</option>
+                  <option value="sedan">Sedan</option>
+                  <option value="suv">SUV</option>
+                  <option value="van">Van</option>
+                  <option value="tempo">Tempo Traveller</option>
+                </select>
+              </label>
+              <input className="input" value={vehicleNumber} onChange={(e) => setVehicleNumber(e.target.value)} placeholder="Vehicle Number (e.g. TN-24-AB-1042)" />
+              <input className="input" value={vehicleModel} onChange={(e) => setVehicleModel(e.target.value)} placeholder="Vehicle Model (e.g. Swift Dzire)" />
+              <input className="input" type="number" value={seatingCapacity} onChange={(e) => setSeatingCapacity(e.target.value)} placeholder="Seating Capacity" />
+              <input className="input" value={licenseNumber} onChange={(e) => setLicenseNumber(e.target.value)} placeholder="Driving Licence Number" />
+              <input className="input" value={govIdNumber} onChange={(e) => setGovIdNumber(e.target.value)} placeholder="Government ID / Aadhaar" />
+              <input className="input" value={bankAccount} onChange={(e) => setBankAccount(e.target.value)} placeholder="Bank Account Number" />
+              <input className="input" value={ifscCode} onChange={(e) => setIfscCode(e.target.value)} placeholder="IFSC Code" />
+              <input className="input" value={upiId} onChange={(e) => setUpiId(e.target.value)} placeholder="UPI ID" />
+              <button type="submit" className="btn gold">Save Driver & Vehicle Details</button>
+            </form>
+
+            <div className="card" style={{ display: 'grid', gap: 8 }}>
+              <div style={{ fontWeight: 800, fontSize: 13 }}>Upload KYC Documents</div>
+              <select className="input" value={docType} onChange={(e) => setDocType(e.target.value)}>
+                <option value="dl">Driving Licence</option>
+                <option value="rc">Vehicle RC</option>
+                <option value="insurance">Vehicle Insurance</option>
+                <option value="fitness">Fitness / Permit</option>
+                <option value="gov_id">Government ID</option>
+                <option value="photo">Profile Photo</option>
+              </select>
+              <input type="file" onChange={uploadDocument} />
+              {documents.map((d) => (
+                <div key={d.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, background: '#f9fafb', padding: '6px 10px', borderRadius: 8 }}>
+                  <span>{d.doc_type.toUpperCase()}</span>
+                  <span style={{ fontWeight: 700, color: d.status === 'approved' ? '#16a34a' : '#d97706' }}>{d.status.toUpperCase()}</span>
+                </div>
+              ))}
+            </div>
+
+            <button onClick={logout} className="btn danger">Logout</button>
+          </div>
+        )}
       </div>
-      {error && <div className="card" style={{ color: '#991b1b' }}>{error}</div>}
-      {note && <div className="card" style={{ background: '#dcfce7' }}>{note}</div>}
 
-      {!driver?.is_online && (
-        <button className="btn gold" onClick={goOnline}>Go online</button>
-      )}
-
-      {incoming && !activeTrip && (
-        <div className="card" style={{ background: '#111827', color: '#fff' }}>
-          <div style={{ color: '#facc15', fontWeight: 900 }}>New booking</div>
-          <div style={{ fontSize: 28, fontWeight: 900, margin: '8px 0' }}>₹{incoming.estimated_fare}</div>
-          <div>{incoming.pickup_address} → {incoming.drop_address}</div>
-          {incoming.pickup_note && <div style={{ marginTop: 6, color: '#d1d5db' }}>Pickup note: {incoming.pickup_note}</div>}
-          {incoming.customer_name && <div style={{ marginTop: 6, color: '#d1d5db' }}>Customer: {incoming.customer_name}</div>}
-          {incoming.rider_name && <div style={{ color: '#d1d5db' }}>Rider: {incoming.rider_name} {incoming.rider_phone || ''}</div>}
-          {incoming.passenger_count && <div style={{ color: '#d1d5db' }}>Passengers: {incoming.passenger_count}</div>}
-          {incoming.goods_details && <div style={{ color: '#d1d5db' }}>Goods: {incoming.goods_details}</div>}
-          {incoming.payment_method && <div style={{ color: '#d1d5db' }}>Pay: {String(incoming.payment_method).toUpperCase()}</div>}
-          {incoming.scheduled_at && <div style={{ color: '#d1d5db' }}>Scheduled: {new Date(incoming.scheduled_at).toLocaleString()}</div>}
-          <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-            <button className="btn gold" onClick={acceptRide}>Accept booking</button>
-            <button className="btn outline" onClick={() => setIncoming(null)}>Skip</button>
-          </div>
-        </div>
-      )}
-
-      {activeTrip && (
-        <div className="card" style={{ display: 'grid', gap: 10 }}>
-          <div style={{ fontWeight: 900 }}>Active booking • {activeTrip.status}</div>
-          <LiveMap trip={activeTrip} driverLocation={driverLocation} />
-          <div>{activeTrip.pickup_address} → {activeTrip.drop_address}</div>
-          {activeTrip.pickup_note && <div style={{ fontSize: 13, color: '#6b7280' }}>Pickup note: {activeTrip.pickup_note}</div>}
-          <div style={{ fontSize: 13, color: '#6b7280' }}>
-            Customer: {activeTrip.customer_name} {activeTrip.customer_phone}
-            {distanceKm != null ? ` • Distance ${distanceKm} km` : ''}
-          </div>
-          {activeTrip.rider_name && (
-            <div style={{ fontSize: 13, color: '#6b7280' }}>
-              Rider: {activeTrip.rider_name} {activeTrip.rider_phone || ''}
-            </div>
-          )}
-          {activeTrip.payment_method && (
-            <div style={{ fontSize: 13, color: '#6b7280' }}>Pay: {String(activeTrip.payment_method).toUpperCase()}</div>
-          )}
-          {activeTrip.status === 'accepted' && (
-            <button className="btn gold" onClick={markArrived}>Mark arrived at pickup</button>
-          )}
-          {(activeTrip.status === 'accepted' || activeTrip.status === 'arrived') && (
-            <>
-              <input className="input" value={rideOtp} onChange={(e) => setRideOtp(e.target.value)} placeholder="Customer 6-digit ride OTP" maxLength={6} />
-              <button className="btn gold" onClick={startRide}>Validate OTP and start</button>
-            </>
-          )}
-          {activeTrip.status === 'started' && (
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button className="btn gold" onClick={() => completeRide('cash')}>Complete cash</button>
-              <button className="btn dark" onClick={() => completeRide('upi')}>Complete UPI</button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {!incoming && !activeTrip && (
-        <div className="card">
-          <b>Waiting for customer booking</b>
-          <div style={{ fontSize: 13, color: '#6b7280', marginTop: 6 }}>
-            {openTrips.length ? `${openTrips.length} open ride(s)` : 'No open rides yet. Ask the customer to book on port 5174.'}
-          </div>
-        </div>
-      )}
+      {/* Bottom Navigation (5 Tabs) */}
+      <nav className="bottom-nav">
+        {[
+          { id: 'home', label: 'Home' },
+          { id: 'requests', label: 'Requests' },
+          { id: 'trips', label: 'Trips' },
+          { id: 'earnings', label: 'Earnings' },
+          { id: 'profile', label: 'Profile' },
+        ].map((item) => (
+          <button key={item.id} onClick={() => setTab(item.id)} className={`nav-btn ${tab === item.id ? 'active' : ''}`}>
+            <span>{item.label}</span>
+          </button>
+        ))}
+      </nav>
     </div>
   );
 }

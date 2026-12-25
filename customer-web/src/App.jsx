@@ -3,8 +3,10 @@ import { io } from 'socket.io-client';
 import {
   ArrowRight,
   ArrowUpDown,
+  Bell,
   CheckCircle2,
   Crosshair,
+  FileText,
   Headphones,
   History,
   Home,
@@ -12,9 +14,11 @@ import {
   MapPin,
   MessageCircle,
   Phone,
+  Printer,
   Share2,
   ShieldAlert,
   Star,
+  Tag,
   Car,
   User,
 } from 'lucide-react';
@@ -25,9 +29,22 @@ import LocationSearch from './components/LocationSearch';
 import { TnRideLogo, VehicleIllustration } from './components/TnRideLogo';
 
 const VEHICLES = [
-  { id: 'auto', label: 'Auto', sub: '₹40 onwards', capacity: '3 Seater' },
-  { id: 'mini', label: 'Car', sub: '₹199 onwards', capacity: '4 Seater' },
-  { id: 'suv', label: 'Goods Vehicle', sub: '₹499 onwards', capacity: '750 kg' },
+  { id: 'auto', label: 'Auto', sub: '₹40+', capacity: '3 Seater' },
+  { id: 'mini', label: 'Mini Car', sub: '₹199+', capacity: '4 Seater' },
+  { id: 'sedan', label: 'Sedan', sub: '₹249+', capacity: '4 Seater' },
+  { id: 'suv', label: 'SUV', sub: '₹499+', capacity: '6 Seater' },
+  { id: 'van', label: 'Van', sub: '₹699+', capacity: '8 Seater' },
+  { id: 'tempo', label: 'Tempo', sub: '₹899+', capacity: '12 Seater' },
+];
+
+const BOOKING_TYPES = [
+  { id: 'local', label: 'Local Ride' },
+  { id: 'outstation', label: 'Outstation' },
+  { id: 'oneway', label: 'One-Way' },
+  { id: 'roundtrip', label: 'Round Trip' },
+  { id: 'rental', label: 'Hourly Rental' },
+  { id: 'airport', label: 'Airport' },
+  { id: 'scheduled', label: 'Scheduled' },
 ];
 
 export default function App() {
@@ -80,6 +97,14 @@ export default function App() {
   const [vehicleEstimates, setVehicleEstimates] = useState({});
   const [fareLoading, setFareLoading] = useState(false);
 
+  const [showSplash, setShowSplash] = useState(true);
+  const [homeData, setHomeData] = useState({ cities: [], travelPackages: [], banners: [], coupons: [] });
+  const [couponCode, setCouponCode] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [notifications, setNotifications] = useState([]);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [invoiceModal, setInvoiceModal] = useState(null);
+
   const s = STRINGS[lang];
 
   const switchLang = async (next) => {
@@ -93,11 +118,13 @@ export default function App() {
   const refreshAll = useCallback(async () => {
     if (!token) return;
     try {
-      const [meRes, activeRes, histRes] = await Promise.all([
+      const [meRes, activeRes, histRes, notifRes] = await Promise.all([
         apiRequest('/auth/me', { token }),
         apiRequest('/trips/active', { token }),
         apiRequest('/trips/history', { token }),
+        apiRequest('/auth/notifications', { token }).catch(() => ({ notifications: [] })),
       ]);
+      setNotifications(notifRes.notifications || []);
       setUser(meRes.user);
       if (meRes.user.name && meRes.user.name !== 'User' && meRes.user.name !== 'Rider') {
         setName(meRes.user.name);
@@ -122,8 +149,16 @@ export default function App() {
   }, [token]);
 
   useEffect(() => {
+    const t = setTimeout(() => setShowSplash(false), 900);
+    return () => clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
     apiRequest('/landmarks')
       .then((res) => setLandmarks(res.landmarks || []))
+      .catch(() => {});
+    apiRequest('/public/home-data')
+      .then((res) => setHomeData(res))
       .catch(() => {});
   }, []);
 
@@ -410,7 +445,34 @@ export default function App() {
         },
       });
       setEstimate(res);
+      setAppliedCoupon(null);
       setBookingStep('review');
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function applyCouponCode() {
+    if (!couponCode.trim() || !estimate) return;
+    setError('');
+    try {
+      const res = await apiRequest('/trips/validate-coupon', {
+        method: 'POST',
+        token,
+        body: { code: couponCode.trim(), fare: estimate.estimatedFare },
+      });
+      setAppliedCoupon(res);
+      setNotice(`Coupon ${res.code} applied! Saved ₹${res.discountAmount}`);
+    } catch (err) {
+      setAppliedCoupon(null);
+      setError(err.message);
+    }
+  }
+
+  async function openInvoice(tripId) {
+    try {
+      const res = await apiRequest(`/trips/${tripId}/invoice`, { token });
+      setInvoiceModal(res.invoice);
     } catch (err) {
       setError(err.message);
     }
@@ -432,6 +494,7 @@ export default function App() {
           vehicleType,
           tripType,
           paymentMethod,
+          couponCode: appliedCoupon?.code || '',
           pickupNote,
           riderName: bookFor === 'someone' ? riderName : user?.name || name,
           riderPhone: bookFor === 'someone' ? riderPhone : user?.phone || phone,
@@ -532,6 +595,23 @@ export default function App() {
   const totalSpent = history
     .filter((t) => t.status === 'completed')
     .reduce((sum, t) => sum + Number(t.final_fare || t.estimated_fare || 0), 0);
+
+  // SPLASH SCREEN
+  if (showSplash) {
+    return (
+      <div className="tn-shell" style={{ background: '#171717', color: '#FFFFFF', justifyContent: 'center', alignItems: 'center', gap: 16 }}>
+        <div style={{ width: 88, height: 88, borderRadius: 24, background: '#FFD000', display: 'grid', placeItems: 'center', boxShadow: '0 12px 36px rgba(255,208,0,0.35)' }}>
+          <Car size={44} color="#171717" strokeWidth={2.5} />
+        </div>
+        <div style={{ fontSize: 34, fontWeight: 900, letterSpacing: -1 }}>
+          TN <span style={{ color: '#FFD000', fontStyle: 'italic' }}>RIDE</span>
+        </div>
+        <div style={{ fontSize: 12, color: '#D1D5DB', letterSpacing: 1.5, textTransform: 'uppercase' }}>
+          Tamil Nadu Taxi & Travel
+        </div>
+      </div>
+    );
+  }
 
   // AUTH FLOW (Pages 3, 4, 5)
   if (!token) {
@@ -770,6 +850,20 @@ export default function App() {
       <header style={{ padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <TnRideLogo compact />
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <button
+            onClick={() => {
+              setShowNotifications((p) => !p);
+              apiRequest('/auth/notifications/read', { method: 'POST', token }).catch(() => {});
+              setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+            }}
+            title="Notifications"
+            style={{ position: 'relative', border: '1px solid #e5e7eb', background: '#fff', borderRadius: 999, width: 32, height: 32, cursor: 'pointer', display: 'grid', placeItems: 'center' }}
+          >
+            <Bell size={15} />
+            {notifications.some((n) => !n.read) && (
+              <span style={{ position: 'absolute', top: 3, right: 4, width: 7, height: 7, borderRadius: '50%', background: '#ef4444' }} />
+            )}
+          </button>
           <button onClick={() => switchLang(lang === 'ta' ? 'en' : 'ta')} style={{ padding: '5px 10px', borderRadius: 999, border: '1px solid #e5e7eb', background: '#fff', fontWeight: 700, fontSize: 11, cursor: 'pointer' }}>
             {lang === 'ta' ? 'EN' : 'தமிழ்'}
           </button>
@@ -994,11 +1088,52 @@ export default function App() {
               </div>
 
               <div className="tn-card" style={{ display: 'grid', gap: 8 }}>
+                <div style={{ fontWeight: 800, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <Tag size={15} color="#eab308" /> Apply Promo Coupon
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input
+                    className="tn-input"
+                    value={couponCode}
+                    onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                    placeholder="Enter code (e.g. TNRIDE50)"
+                    style={{ flex: 1 }}
+                  />
+                  <button type="button" onClick={applyCouponCode} className="tn-btn-outline" style={{ padding: '8px 14px' }}>
+                    Apply
+                  </button>
+                </div>
+                {homeData.coupons?.length > 0 && (
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {homeData.coupons.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => setCouponCode(c.code)}
+                        style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 999, border: '1px dashed #f59e0b', background: '#fffbeb', cursor: 'pointer' }}
+                      >
+                        {c.code}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {appliedCoupon && (
+                  <div style={{ fontSize: 12, color: '#166534', fontWeight: 700, background: '#dcfce7', padding: '6px 10px', borderRadius: 8 }}>
+                    ✓ {appliedCoupon.code} applied: -₹{appliedCoupon.discountAmount} (Payable: ₹{appliedCoupon.finalFare})
+                  </div>
+                )}
+              </div>
+
+              <div className="tn-card" style={{ display: 'grid', gap: 8 }}>
                 <div style={{ fontWeight: 800, fontSize: 13 }}>{s.paymentMethod}</div>
-                {['cash', 'upi'].map((m) => (
-                  <label key={m} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', borderRadius: 10, border: paymentMethod === m ? '1.5px solid #f59e0b' : '1px solid #e5e7eb', background: paymentMethod === m ? '#fffbeb' : '#fff', cursor: 'pointer' }}>
-                    <span style={{ fontWeight: 700, fontSize: 13 }}>{m === 'cash' ? s.cash : s.upi}</span>
-                    <input type="radio" checked={paymentMethod === m} onChange={() => setPaymentMethod(m)} />
+                {[
+                  { id: 'cash', label: s.cash },
+                  { id: 'upi', label: s.upi },
+                  { id: 'online', label: 'Online Payment (Card / Netbanking)' },
+                ].map((m) => (
+                  <label key={m.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', borderRadius: 10, border: paymentMethod === m.id ? '1.5px solid #f59e0b' : '1px solid #e5e7eb', background: paymentMethod === m.id ? '#fffbeb' : '#fff', cursor: 'pointer' }}>
+                    <span style={{ fontWeight: 700, fontSize: 13 }}>{m.label}</span>
+                    <input type="radio" checked={paymentMethod === m.id} onChange={() => setPaymentMethod(m.id)} />
                   </label>
                 ))}
               </div>
@@ -1041,23 +1176,50 @@ export default function App() {
                   onChange={(e) => setScheduledAt(e.target.value)}
                 />
               )}
-              <div style={{ display: 'flex', gap: 8 }}>
-                {['local', 'outstation'].map((type) => (
+              <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 4 }}>
+                {BOOKING_TYPES.map((bt) => (
                   <button
-                    key={type}
+                    key={bt.id}
                     type="button"
                     className="tn-btn-outline"
-                    onClick={() => setTripType(type)}
+                    onClick={() => {
+                      setTripType(bt.id);
+                      if (bt.id === 'scheduled') setRideWhen('later');
+                    }}
                     style={{
-                      flex: 1,
-                      borderColor: tripType === type ? '#f59e0b' : undefined,
-                      background: tripType === type ? '#fffbeb' : undefined,
+                      whiteSpace: 'nowrap',
+                      padding: '6px 12px',
+                      fontSize: 12,
+                      borderColor: tripType === bt.id ? '#f59e0b' : undefined,
+                      background: tripType === bt.id ? '#FFD000' : undefined,
+                      color: tripType === bt.id ? '#171717' : undefined,
                     }}
                   >
-                    {type === 'local' ? s.localTrip : s.outstationTrip}
+                    {bt.label}
                   </button>
                 ))}
               </div>
+
+              {homeData.banners?.length > 0 && (
+                <div style={{ display: 'flex', gap: 10, overflowX: 'auto', paddingBottom: 2 }}>
+                  {homeData.banners.map((b) => (
+                    <div
+                      key={b.id}
+                      style={{
+                        minWidth: 240,
+                        borderRadius: 14,
+                        padding: '12px 14px',
+                        background: b.theme === 'dark' ? '#171717' : '#FFD000',
+                        color: b.theme === 'dark' ? '#FFFFFF' : '#171717',
+                      }}
+                    >
+                      <div style={{ fontSize: 10, fontWeight: 800, opacity: 0.85 }}>{b.badge}</div>
+                      <div style={{ fontWeight: 900, fontSize: 15, marginTop: 2 }}>{b.title}</div>
+                      <div style={{ fontSize: 11, opacity: 0.85, marginTop: 2 }}>{b.subtitle}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               <div className="tn-card" style={{ display: 'grid', gap: 10 }}>
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
@@ -1209,19 +1371,21 @@ export default function App() {
 
               <div>
                 <div style={{ fontWeight: 800, fontSize: 14, marginBottom: 8 }}>{s.chooseVehicle}</div>
-                <div style={{ display: 'flex', gap: 8 }}>
+                <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
                   {VEHICLES.map((v) => (
                     <button
                       key={v.id}
                       onClick={() => setVehicleType(v.id)}
                       className={`tn-veh-card ${vehicleType === v.id ? 'active' : ''}`}
+                      style={{ minWidth: 96 }}
                     >
                       {vehicleType === v.id && (
                         <span style={{ position: 'absolute', top: 6, right: 6, width: 16, height: 16, borderRadius: '50%', background: '#facc15', fontSize: 10, fontWeight: 900, display: 'grid', placeItems: 'center' }}>✓</span>
                       )}
-                      <VehicleIllustration type={v.id} size={52} />
+                      <VehicleIllustration type={v.id} size={50} />
                       <div style={{ fontWeight: 800, fontSize: 12, marginTop: 4 }}>{v.label}</div>
-                      <div style={{ fontSize: 10, color: '#6b7280' }}>{vehicleFares[v.id] ? `₹${vehicleFares[v.id]}` : v.sub}</div>
+                      <div style={{ fontSize: 10, color: '#6b7280' }}>{v.capacity}</div>
+                      <div style={{ fontSize: 11, fontWeight: 800, color: '#111827', marginTop: 2 }}>{vehicleFares[v.id] ? `₹${vehicleFares[v.id]}` : v.sub}</div>
                     </button>
                   ))}
                 </div>
@@ -1260,28 +1424,63 @@ export default function App() {
               </button>
 
               <div>
-                <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 8 }}>{s.popularCities}</div>
+                <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 8 }}>{s.popularCities} (Tamil Nadu)</div>
                 <div style={{ display: 'flex', gap: 10, overflowX: 'auto', paddingBottom: 4 }}>
-                  {landmarks.slice(0, 5).map((lm) => (
-                    <button
-                      key={lm.id}
-                      onClick={() => setDrop({ lat: lm.lat, lng: lm.lng, address: lang === 'ta' ? lm.nameTa : lm.nameEn })}
-                      style={{ border: 'none', background: 'transparent', cursor: 'pointer', textAlign: 'center', minWidth: 68 }}
-                    >
-                      <div style={{ width: 48, height: 48, borderRadius: '50%', background: '#fef3c7', border: '2px solid #f59e0b', margin: '0 auto 4px', display: 'grid', placeItems: 'center', fontWeight: 900, fontSize: 14 }}>
-                        {lm.nameEn.slice(0, 2).toUpperCase()}
-                      </div>
-                      <div style={{ fontSize: 10, fontWeight: 600, color: '#374151' }}>{lm.nameEn.split(' ')[0]}</div>
-                    </button>
-                  ))}
+                  {(homeData.cities?.length ? homeData.cities : landmarks).map((city) => {
+                    const label = lang === 'ta' ? (city.nameTa || city.name || city.nameEn) : (city.name || city.nameEn);
+                    return (
+                      <button
+                        key={city.id}
+                        onClick={() => setDrop({ lat: city.lat, lng: city.lng, address: label })}
+                        style={{ border: 'none', background: 'transparent', cursor: 'pointer', textAlign: 'center', minWidth: 74 }}
+                      >
+                        <div style={{ width: 52, height: 52, borderRadius: '50%', background: city.color || '#fef3c7', border: '2px solid #171717', margin: '0 auto 4px', display: 'grid', placeItems: 'center', fontWeight: 900, fontSize: 14, color: '#171717' }}>
+                          {String(label).slice(0, 2).toUpperCase()}
+                        </div>
+                        <div style={{ fontSize: 11, fontWeight: 700, color: '#171717' }}>{String(label).split(' ')[0]}</div>
+                        {city.startingFare && <div style={{ fontSize: 9, color: '#6b7280' }}>From ₹{city.startingFare}</div>}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
+
+              {homeData.travelPackages?.length > 0 && (
+                <div>
+                  <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 8 }}>Tamil Nadu Travel Packages</div>
+                  <div style={{ display: 'grid', gap: 8 }}>
+                    {homeData.travelPackages.map((pkg) => (
+                      <div key={pkg.id} className="tn-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px' }}>
+                        <div>
+                          <div style={{ fontWeight: 800, fontSize: 13 }}>{lang === 'ta' ? pkg.titleTa || pkg.title : pkg.title}</div>
+                          <div style={{ fontSize: 11, color: '#6b7280' }}>{pkg.duration} • {pkg.vehicleType.toUpperCase()}</div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTripType('outstation');
+                            setVehicleType(pkg.vehicleType);
+                            setPickup((p) => ({ ...p, address: pkg.from }));
+                            setDrop((p) => ({ ...p, address: pkg.to }));
+                            setNotice(`Selected package: ${pkg.title}`);
+                          }}
+                          style={{ background: '#FFD000', border: 'none', borderRadius: 999, padding: '6px 12px', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}
+                        >
+                          ₹{pkg.price}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )
-        ) : navTab === 'trips' || navTab === 'history' ? (
-          /* MY TRIPS (Page 13) */
+        ) : navTab === 'trips' || navTab === 'history' || navTab === 'bookings' ? (
+          /* MY TRIPS / BOOKINGS / HISTORY */
           <div style={{ display: 'grid', gap: 12 }}>
-            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 900 }}>{s.myTrips}</h2>
+            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 900 }}>
+              {navTab === 'bookings' ? 'Upcoming & Active Bookings' : s.myTrips}
+            </h2>
             <div style={{ display: 'flex', gap: 8 }}>
               <div className="tn-card" style={{ flex: 1 }}><div style={{ fontSize: 11, color: '#6b7280' }}>Total Trips</div><div style={{ fontSize: 20, fontWeight: 900 }}>{completedCount}</div></div>
               <div className="tn-card" style={{ flex: 1 }}><div style={{ fontSize: 11, color: '#6b7280' }}>Total Spent</div><div style={{ fontSize: 20, fontWeight: 900 }}>₹{totalSpent}</div></div>
@@ -1291,15 +1490,20 @@ export default function App() {
               <div className="tn-card" style={{ textAlign: 'center', color: '#6b7280' }}>No trips yet. Book your first ride!</div>
             ) : (
               history.map((t) => (
-                <div key={t.id} className="tn-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <div style={{ fontWeight: 800, fontSize: 13 }}>{t.pickup_address} → {t.drop_address}</div>
-                    <div style={{ fontSize: 11, color: '#6b7280' }}>{t.vehicle_type?.toUpperCase()} • {t.estimated_km} km</div>
+                <div key={t.id} className="tn-card" style={{ display: 'grid', gap: 8 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={{ fontWeight: 800, fontSize: 13 }}>{t.pickup_address} → {t.drop_address}</div>
+                      <div style={{ fontSize: 11, color: '#6b7280' }}>{t.vehicle_type?.toUpperCase()} • {t.trip_type?.toUpperCase()} • {t.estimated_km} km</div>
+                    </div>
+                    <div style={{ textAlign: 'right' }}>
+                      <div style={{ fontWeight: 900, fontSize: 15 }}>₹{t.final_fare || t.estimated_fare}</div>
+                      <span style={{ background: t.status === 'cancelled' ? '#fee2e2' : '#dcfce7', color: t.status === 'cancelled' ? '#991b1b' : '#166534', padding: '2px 7px', borderRadius: 999, fontSize: 10, fontWeight: 700 }}>{t.status}</span>
+                    </div>
                   </div>
-                  <div style={{ textAlign: 'right' }}>
-                    <div style={{ fontWeight: 900, fontSize: 15 }}>₹{t.final_fare || t.estimated_fare}</div>
-                    <span style={{ background: '#dcfce7', color: '#166534', padding: '2px 7px', borderRadius: 999, fontSize: 10, fontWeight: 700 }}>{t.status}</span>
-                  </div>
+                  <button type="button" onClick={() => openInvoice(t.id)} className="tn-btn-outline" style={{ padding: '6px 10px', fontSize: 11, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+                    <FileText size={13} /> View / Download Invoice
+                  </button>
                 </div>
               ))
             )}
@@ -1344,13 +1548,74 @@ export default function App() {
         )}
       </main>
 
+      {/* Notifications Drawer */}
+      {showNotifications && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 16 }}>
+          <div className="tn-card" style={{ width: '100%', maxWidth: 380, maxHeight: '70vh', overflowY: 'auto', display: 'grid', gap: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ margin: 0 }}>Notifications</h3>
+              <button onClick={() => setShowNotifications(false)} className="tn-btn-outline" style={{ padding: '4px 10px' }}>Close</button>
+            </div>
+            {notifications.length === 0 ? (
+              <div style={{ fontSize: 13, color: '#6b7280' }}>No notifications yet.</div>
+            ) : (
+              notifications.map((n) => (
+                <div key={n.id} style={{ padding: 10, borderRadius: 10, background: '#fffbeb', border: '1px solid #fde68a' }}>
+                  <div style={{ fontWeight: 800, fontSize: 13 }}>{n.title}</div>
+                  <div style={{ fontSize: 12, color: '#374151', marginTop: 2 }}>{n.message}</div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Printable Invoice Modal */}
+      {invoiceModal && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 16 }}>
+          <div className="tn-card" style={{ width: '100%', maxWidth: 400, display: 'grid', gap: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #FFD000', paddingBottom: 8 }}>
+              <div>
+                <div style={{ fontWeight: 900, fontSize: 18 }}>TN RIDE INVOICE</div>
+                <div style={{ fontSize: 11, color: '#6b7280' }}>{invoiceModal.invoiceNumber}</div>
+              </div>
+              <button onClick={() => setInvoiceModal(null)} className="tn-btn-outline" style={{ padding: '4px 10px' }}>Close</button>
+            </div>
+            <div style={{ fontSize: 12, display: 'grid', gap: 4 }}>
+              <div><b>From:</b> {invoiceModal.pickupAddress}</div>
+              <div><b>To:</b> {invoiceModal.dropAddress}</div>
+              <div><b>Vehicle:</b> {invoiceModal.vehicleType?.toUpperCase()} ({invoiceModal.tripType})</div>
+              <div><b>Distance:</b> {invoiceModal.distanceKm} km</div>
+              {invoiceModal.driver && <div><b>Driver:</b> {invoiceModal.driver.name} ({invoiceModal.driver.vehicleNumber})</div>}
+            </div>
+            <div style={{ borderTop: '1px dashed #d1d5db', paddingTop: 8, display: 'grid', gap: 4, fontSize: 13 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Trip Fare</span><span>₹{invoiceModal.subtotal}</span></div>
+              {invoiceModal.discount > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#16a34a' }}>
+                  <span>Coupon ({invoiceModal.couponCode})</span><span>-₹{invoiceModal.discount}</span>
+                </div>
+              )}
+              {invoiceModal.tipAmount > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Driver Tip</span><span>₹{invoiceModal.tipAmount}</span></div>
+              )}
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 900, fontSize: 16, background: '#fef9c3', padding: '6px 8px', borderRadius: 8 }}>
+                <span>Total Paid ({invoiceModal.paymentMethod?.toUpperCase()})</span><span>₹{invoiceModal.total}</span>
+              </div>
+            </div>
+            <button onClick={() => window.print()} className="tn-btn-gold">
+              <Printer size={16} /> Print / Save PDF Invoice
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Bottom Navigation (Page 6) */}
       <nav className="tn-bottom-nav">
         {[
           { id: 'home', label: s.navHome, icon: Home },
-          { id: 'trips', label: s.navTrips, icon: Car },
+          { id: 'bookings', label: 'Bookings', icon: FileText },
+          { id: 'trips', label: 'Ride', icon: Car },
           { id: 'history', label: s.navHistory, icon: History },
-          { id: 'support', label: s.navSupport, icon: Headphones },
           { id: 'profile', label: s.navProfile, icon: User },
         ].map((item) => {
           const Icon = item.icon;

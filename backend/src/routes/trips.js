@@ -1,6 +1,7 @@
 const express = require('express');
 const { z } = require('zod');
 const db = require('../config/db');
+const { getDemoState } = require('../config/demoStore');
 const redisSvc = require('../config/redis');
 const { sendPushNotification } = require('../config/firebase');
 const { requireAuth, requireRole } = require('../middleware/auth');
@@ -28,8 +29,45 @@ const coordsSchema = z.object({
   pickupLng: z.number().min(-180).max(180),
   dropLat: z.number().min(-90).max(90),
   dropLng: z.number().min(-180).max(180),
-  vehicleType: z.enum(['auto', 'mini', 'sedan', 'suv']).default('auto'),
-  tripType: z.enum(['local', 'outstation', 'airport', 'rental']).default('local'),
+  vehicleType: z.enum(['auto', 'mini', 'sedan', 'suv', 'tempo', 'van']).default('auto'),
+  tripType: z.enum(['local', 'outstation', 'oneway', 'roundtrip', 'rental', 'airport', 'scheduled']).default('local'),
+});
+
+function evaluateCoupon(code, fareAmount) {
+  if (!code) return { valid: false, discountAmount: 0, coupon: null };
+  const state = getDemoState();
+  const normalized = String(code).trim().toUpperCase();
+  const coupon = (state.coupons || []).find((c) => c.code.toUpperCase() === normalized && c.active);
+  if (!coupon) return { valid: false, discountAmount: 0, coupon: null, error: 'Invalid or expired coupon code' };
+  if (fareAmount < Number(coupon.minFare || 0)) {
+    return { valid: false, discountAmount: 0, coupon, error: `Minimum fare ₹${coupon.minFare} required for ${coupon.code}` };
+  }
+  let discount = 0;
+  if (coupon.discountType === 'percent') {
+    discount = Math.round((fareAmount * Number(coupon.discountValue)) / 100);
+    if (coupon.maxDiscount) discount = Math.min(discount, Number(coupon.maxDiscount));
+  } else {
+    discount = Number(coupon.discountValue);
+  }
+  discount = Math.min(discount, Math.max(0, fareAmount - 20));
+  return { valid: true, discountAmount: discount, coupon };
+}
+
+// Validate coupon
+router.post('/validate-coupon', requireAuth, (req, res) => {
+  const { code, fare } = req.body || {};
+  const fareAmount = Number(fare || 0);
+  const result = evaluateCoupon(code, fareAmount);
+  if (!result.valid) {
+    return res.status(400).json({ valid: false, error: result.error || 'Invalid coupon' });
+  }
+  return res.json({
+    valid: true,
+    code: result.coupon.code,
+    title: result.coupon.title,
+    discountAmount: result.discountAmount,
+    finalFare: Math.max(20, fareAmount - result.discountAmount),
+  });
 });
 
 // Fare estimate
@@ -78,7 +116,8 @@ router.post('/', requireAuth, requireRole('customer'), async (req, res, next) =>
     const bookSchema = coordsSchema.extend({
       pickupAddress: z.string().min(2).max(250),
       dropAddress: z.string().min(2).max(250),
-      paymentMethod: z.enum(['cash', 'upi']).default('cash'),
+      paymentMethod: z.enum(['cash', 'upi', 'online']).default('cash'),
+      couponCode: z.string().max(30).optional().or(z.literal('')),
       pickupNote: z.string().max(200).optional().or(z.literal('')),
       riderName: z.string().max(100).optional().or(z.literal('')),
       riderPhone: z.string().max(15).optional().or(z.literal('')),
@@ -111,7 +150,10 @@ router.post('/', requireAuth, requireRole('customer'), async (req, res, next) =>
     }
 
     const route = await fareService.getRouteDistanceKm(d.pickupLat, d.pickupLng, d.dropLat, d.dropLng);
-    const { estimatedFare } = fareService.calculateFare(config, route.distanceKm);
+    const { estimatedFare: rawFare } = fareService.calculateFare(config, route.distanceKm);
+    const couponEval = d.couponCode ? evaluateCoupon(d.couponCode, rawFare) : { valid: false, discountAmount: 0 };
+    const discountAmount = couponEval.valid ? couponEval.discountAmount : 0;
+    const estimatedFare = Math.max(20, rawFare - discountAmount);
 
     const { rows } = await db.query(
       `INSERT INTO trips (
@@ -145,6 +187,10 @@ router.post('/', requireAuth, requireRole('customer'), async (req, res, next) =>
       ]
     );
     const trip = rows[0];
+    if (couponEval.valid) {
+      trip.coupon_code = couponEval.coupon.code;
+      trip.discount_amount = discountAmount;
+    }
 
     // Find nearby drivers in Redis (within 5 km)
     const nearby = await redisSvc.findNearbyDrivers(d.pickupLat, d.pickupLng, 5, d.vehicleType, 10);
@@ -461,6 +507,65 @@ router.post('/complaints', requireAuth, async (req, res, next) => {
     );
 
     return res.status(201).json({ complaint: rows[0] });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// Get structured trip invoice
+router.get('/:id/invoice', requireAuth, async (req, res, next) => {
+  try {
+    const { rows } = await db.query('SELECT * FROM trips WHERE id = $1', [req.params.id]);
+    const trip = rows[0];
+    if (!trip) return res.status(404).json({ error: 'Trip not found' });
+    if (
+      req.user.role !== 'admin' &&
+      trip.customer_id !== req.user.id &&
+      trip.driver_id !== req.user.id
+    ) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+
+    const custRes = await db.query('SELECT id, name, phone FROM users WHERE id = $1', [trip.customer_id]);
+    const drvRes = trip.driver_id
+      ? await db.query('SELECT id, name, phone FROM users WHERE id = $1', [trip.driver_id])
+      : { rows: [] };
+    const drvProfRes = trip.driver_id
+      ? await db.query('SELECT * FROM drivers WHERE user_id = $1', [trip.driver_id])
+      : { rows: [] };
+
+    const subtotal = Number(trip.final_fare || trip.estimated_fare || 0) + Number(trip.discount_amount || 0);
+    const discount = Number(trip.discount_amount || 0);
+    const total = Math.max(0, subtotal - discount) + Number(trip.tip_amount || 0);
+
+    return res.json({
+      invoice: {
+        invoiceNumber: trip.invoice_number || `INV-${String(trip.id).slice(0, 8).toUpperCase()}`,
+        issuedAt: trip.completed_at || trip.created_at,
+        tripId: trip.id,
+        status: trip.status,
+        vehicleType: trip.vehicle_type,
+        tripType: trip.trip_type,
+        pickupAddress: trip.pickup_address,
+        dropAddress: trip.drop_address,
+        distanceKm: Number(trip.estimated_km || 0),
+        paymentMethod: trip.payment_method,
+        couponCode: trip.coupon_code || null,
+        subtotal,
+        discount,
+        tipAmount: Number(trip.tip_amount || 0),
+        total,
+        currency: 'INR',
+        customer: custRes.rows[0] || null,
+        driver: drvRes.rows[0]
+          ? {
+              ...drvRes.rows[0],
+              vehicleNumber: drvProfRes.rows[0]?.vehicle_number || null,
+              vehicleModel: drvProfRes.rows[0]?.vehicle_model || null,
+            }
+          : null,
+      },
+    });
   } catch (err) {
     return next(err);
   }

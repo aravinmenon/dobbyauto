@@ -13,6 +13,7 @@ const adminRoutes = require('./routes/admin');
 const notifyRoutes = require('./routes/notify');
 const placesRoutes = require('./routes/places');
 const { LANDMARKS } = require('./config/landmarks');
+const { getDemoState } = require('./config/demoStore');
 const { providerStatus } = require('./services/notifyService');
 
 const app = express();
@@ -59,6 +60,17 @@ app.use('/api/v1/notify', notifyRoutes);
 app.get('/api/v1/landmarks', (_req, res) => {
   res.json({
     city: 'Kaveripattinam',
+    landmarks: LANDMARKS,
+  });
+});
+
+app.get('/api/v1/public/home-data', (_req, res) => {
+  const state = getDemoState();
+  res.json({
+    cities: state.cities || [],
+    travelPackages: (state.travel_packages || []).filter((p) => p.active),
+    banners: state.banners || [],
+    coupons: (state.coupons || []).filter((c) => c.active),
     landmarks: LANDMARKS,
   });
 });

@@ -57,6 +57,29 @@ export function VehicleIllustration({ type = 'auto', size = 48 }) {
       </svg>
     );
   }
+  if (type === 'sedan') {
+    return (
+      <svg width={size} height={size * 0.65} viewBox="0 0 80 52" fill="none">
+        <path d="M8 31L18 16H52L64 26L74 30V39H6V31H8Z" fill="#FACC15" stroke="#111827" strokeWidth="2" />
+        <path d="M21 19H49L57 26H16L21 19Z" fill="#1F2937" />
+        <circle cx="20" cy="40" r="7" fill="#111827" stroke="#FFFFFF" strokeWidth="2" />
+        <circle cx="60" cy="40" r="7" fill="#111827" stroke="#FFFFFF" strokeWidth="2" />
+      </svg>
+    );
+  }
+  if (type === 'tempo' || type === 'van') {
+    return (
+      <svg width={size} height={size * 0.65} viewBox="0 0 80 52" fill="none">
+        <rect x="6" y="10" width="58" height="28" rx="6" fill={type === 'tempo' ? '#171717' : '#F59E0B'} stroke="#111827" strokeWidth="2" />
+        <path d="M64 18L74 26V38H64V18Z" fill="#FACC15" stroke="#111827" strokeWidth="2" />
+        <rect x="12" y="15" width="12" height="9" rx="1.5" fill="#E5E7EB" />
+        <rect x="28" y="15" width="12" height="9" rx="1.5" fill="#E5E7EB" />
+        <rect x="44" y="15" width="12" height="9" rx="1.5" fill="#E5E7EB" />
+        <circle cx="20" cy="40" r="7" fill="#111827" stroke="#FACC15" strokeWidth="2" />
+        <circle cx="60" cy="40" r="7" fill="#111827" stroke="#FACC15" strokeWidth="2" />
+      </svg>
+    );
+  }
   if (type === 'suv' || type === 'goods') {
     return (
       <svg width={size} height={size * 0.65} viewBox="0 0 80 52" fill="none">

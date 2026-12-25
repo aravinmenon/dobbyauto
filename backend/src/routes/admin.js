@@ -3,6 +3,7 @@ const fs = require('fs');
 const express = require('express');
 const { z } = require('zod');
 const db = require('../config/db');
+const { getDemoState } = require('../config/demoStore');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { uploadRoot } = require('../middleware/upload');
 const { sanitizeTrip } = require('../services/tripOtpService');
@@ -318,10 +319,356 @@ router.get('/reports/summary', async (_req, res, next) => {
         (SELECT COUNT(*)::int FROM drivers WHERE is_online = TRUE) AS online_drivers,
         (SELECT COUNT(*)::int FROM sos_alerts WHERE status = 'active') AS active_sos
     `);
-    return res.json({ summary: rows[0] });
+    const state = getDemoState();
+    const trips = state.trips || [];
+    const summary = {
+      ...rows[0],
+      total_customers: (state.users || []).filter((u) => u.role === 'customer').length,
+      total_drivers: (state.drivers || []).length,
+      pending_drivers: (state.drivers || []).filter((d) => d.approval_status === 'pending').length,
+      active_trips: trips.filter((t) => ['requested', 'accepted', 'arrived', 'started'].includes(t.status)).length,
+      cancelled_trips: trips.filter((t) => t.status === 'cancelled').length,
+      pending_payouts: (state.withdrawal_requests || []).filter((w) => w.status === 'pending').length,
+    };
+    return res.json({ summary });
   } catch (err) {
     return next(err);
   }
+});
+
+function logAdminAction(adminId, action, details) {
+  const state = getDemoState();
+  state.audit_logs = state.audit_logs || [];
+  state.audit_logs.unshift({
+    id: require('crypto').randomUUID(),
+    admin_id: adminId,
+    action,
+    details,
+    created_at: new Date().toISOString(),
+  });
+}
+
+// All Bookings Management
+router.get('/bookings', (req, res) => {
+  const state = getDemoState();
+  const statusFilter = req.query.status;
+  let list = [...(state.trips || [])].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  if (statusFilter && statusFilter !== 'all') {
+    list = list.filter((t) => t.status === statusFilter);
+  }
+  const enriched = list.map((t) => {
+    const cust = (state.users || []).find((u) => u.id === t.customer_id);
+    const drv = t.driver_id ? (state.users || []).find((u) => u.id === t.driver_id) : null;
+    const drvProf = t.driver_id ? (state.drivers || []).find((d) => d.user_id === t.driver_id) : null;
+    return {
+      ...sanitizeTrip(t, { role: 'admin' }),
+      customer_name: cust?.name || t.rider_name || 'Customer',
+      customer_phone: cust?.phone || t.rider_phone || '',
+      driver_name: drv?.name || null,
+      driver_phone: drv?.phone || null,
+      vehicle_number: drvProf?.vehicle_number || null,
+    };
+  });
+  return res.json({ bookings: enriched });
+});
+
+router.post('/bookings', (req, res) => {
+  const parsed = z
+    .object({
+      customerPhone: z.string().min(10).max(15),
+      customerName: z.string().min(1).max(100).optional(),
+      vehicleType: z.enum(['auto', 'mini', 'sedan', 'suv', 'tempo', 'van']).default('auto'),
+      tripType: z.enum(['local', 'outstation', 'oneway', 'roundtrip', 'rental', 'airport', 'scheduled']).default('local'),
+      pickupAddress: z.string().min(2).max(250),
+      dropAddress: z.string().min(2).max(250),
+      estimatedFare: z.number().positive(),
+      paymentMethod: z.enum(['cash', 'upi', 'online']).default('cash'),
+      driverId: z.string().uuid().optional(),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid manual booking data' });
+
+  const state = getDemoState();
+  const d = parsed.data;
+  let cust = state.users.find((u) => u.phone === d.customerPhone);
+  if (!cust) {
+    cust = {
+      id: require('crypto').randomUUID(),
+      name: d.customerName || 'Walk-in Customer',
+      phone: d.customerPhone,
+      role: 'customer',
+      language: 'en',
+      is_active: true,
+      profile_completed: true,
+      created_at: new Date().toISOString(),
+    };
+    state.users.push(cust);
+  }
+  const trip = {
+    id: require('crypto').randomUUID(),
+    customer_id: cust.id,
+    driver_id: d.driverId || null,
+    vehicle_type: d.vehicleType,
+    trip_type: d.tripType,
+    pickup_lat: 12.4231,
+    pickup_lng: 78.2169,
+    pickup_address: d.pickupAddress,
+    drop_lat: 12.4292,
+    drop_lng: 78.2175,
+    drop_address: d.dropAddress,
+    estimated_km: '4.50',
+    estimated_fare: Number(d.estimatedFare).toFixed(2),
+    final_fare: null,
+    commission_amount: null,
+    payment_method: d.paymentMethod,
+    status: d.driverId ? 'accepted' : 'requested',
+    rider_name: d.customerName || cust.name,
+    rider_phone: d.customerPhone,
+    created_at: new Date().toISOString(),
+    accepted_at: d.driverId ? new Date().toISOString() : null,
+  };
+  state.trips.push(trip);
+  logAdminAction(req.user.id, 'MANUAL_BOOKING', `Created manual booking ${trip.id} (${d.pickupAddress} -> ${d.dropAddress})`);
+  return res.status(201).json({ booking: trip });
+});
+
+router.patch('/bookings/:id/assign', (req, res) => {
+  const parsed = z.object({ driverId: z.string().uuid() }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Valid driverId required' });
+  const state = getDemoState();
+  const trip = (state.trips || []).find((t) => t.id === req.params.id);
+  if (!trip) return res.status(404).json({ error: 'Booking not found' });
+  trip.driver_id = parsed.data.driverId;
+  if (trip.status === 'requested') {
+    trip.status = 'accepted';
+    trip.accepted_at = new Date().toISOString();
+  }
+  logAdminAction(req.user.id, 'ASSIGN_DRIVER', `Assigned driver ${parsed.data.driverId} to trip ${trip.id}`);
+  return res.json({ booking: trip });
+});
+
+router.patch('/bookings/:id/status', (req, res) => {
+  const parsed = z
+    .object({ status: z.enum(['requested', 'accepted', 'arrived', 'started', 'completed', 'cancelled']) })
+    .safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid status' });
+  const state = getDemoState();
+  const trip = (state.trips || []).find((t) => t.id === req.params.id);
+  if (!trip) return res.status(404).json({ error: 'Booking not found' });
+  const prev = trip.status;
+  trip.status = parsed.data.status;
+  if (parsed.data.status === 'completed' && !trip.final_fare) {
+    trip.final_fare = trip.estimated_fare;
+    trip.completed_at = new Date().toISOString();
+  }
+  if (parsed.data.status === 'cancelled') {
+    trip.cancelled_at = new Date().toISOString();
+  }
+  logAdminAction(req.user.id, 'UPDATE_BOOKING_STATUS', `Trip ${trip.id}: ${prev} -> ${trip.status}`);
+  return res.json({ booking: trip });
+});
+
+router.patch('/bookings/:id/fare', (req, res) => {
+  const parsed = z.object({ fare: z.number().positive(), reason: z.string().min(2).max(200) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Valid fare and reason required' });
+  const state = getDemoState();
+  const trip = (state.trips || []).find((t) => t.id === req.params.id);
+  if (!trip) return res.status(404).json({ error: 'Booking not found' });
+  const oldFare = trip.final_fare || trip.estimated_fare;
+  trip.estimated_fare = Number(parsed.data.fare).toFixed(2);
+  if (trip.final_fare !== null && trip.final_fare !== undefined) {
+    trip.final_fare = Number(parsed.data.fare).toFixed(2);
+  }
+  logAdminAction(req.user.id, 'MODIFY_FARE', `Trip ${trip.id}: ₹${oldFare} -> ₹${parsed.data.fare} (${parsed.data.reason})`);
+  return res.json({ booking: trip });
+});
+
+// Coupons Management
+router.get('/coupons', (_req, res) => {
+  res.json({ coupons: getDemoState().coupons || [] });
+});
+
+router.post('/coupons', (req, res) => {
+  const parsed = z
+    .object({
+      code: z.string().min(3).max(25),
+      title: z.string().min(3).max(100),
+      discountType: z.enum(['flat', 'percent']),
+      discountValue: z.number().positive(),
+      minFare: z.number().min(0).default(0),
+      maxDiscount: z.number().min(0).default(500),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid coupon' });
+  const state = getDemoState();
+  const coupon = {
+    id: `cpn-${Date.now()}`,
+    ...parsed.data,
+    code: parsed.data.code.toUpperCase(),
+    active: true,
+  };
+  state.coupons.unshift(coupon);
+  logAdminAction(req.user.id, 'CREATE_COUPON', `Created coupon ${coupon.code}`);
+  res.status(201).json({ coupon });
+});
+
+router.delete('/coupons/:id', (req, res) => {
+  const state = getDemoState();
+  state.coupons = (state.coupons || []).filter((c) => c.id !== req.params.id);
+  res.json({ ok: true });
+});
+
+// Cities & Travel Packages
+router.get('/cities', (_req, res) => {
+  res.json({ cities: getDemoState().cities || [] });
+});
+
+router.post('/cities', (req, res) => {
+  const parsed = z
+    .object({
+      name: z.string().min(2).max(60),
+      nameTa: z.string().max(60).optional(),
+      tagline: z.string().max(120).optional(),
+      startingFare: z.number().positive().default(149),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid city data' });
+  const state = getDemoState();
+  const city = {
+    id: `city-${Date.now()}`,
+    name: parsed.data.name,
+    nameTa: parsed.data.nameTa || parsed.data.name,
+    tagline: parsed.data.tagline || 'Tamil Nadu Intercity & Local',
+    lat: 11.6643,
+    lng: 78.146,
+    startingFare: parsed.data.startingFare,
+    isPopular: true,
+    color: '#FFD000',
+  };
+  state.cities.push(city);
+  res.status(201).json({ city });
+});
+
+router.delete('/cities/:id', (req, res) => {
+  const state = getDemoState();
+  state.cities = (state.cities || []).filter((c) => c.id !== req.params.id);
+  res.json({ ok: true });
+});
+
+router.get('/packages', (_req, res) => {
+  res.json({ packages: getDemoState().travel_packages || [] });
+});
+
+router.post('/packages', (req, res) => {
+  const parsed = z
+    .object({
+      title: z.string().min(3).max(120),
+      from: z.string().min(2).max(60),
+      to: z.string().min(2).max(60),
+      duration: z.string().min(2).max(60),
+      vehicleType: z.enum(['auto', 'mini', 'sedan', 'suv', 'tempo', 'van']).default('sedan'),
+      price: z.number().positive(),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid package data' });
+  const state = getDemoState();
+  const pkg = { id: `pkg-${Date.now()}`, titleTa: parsed.data.title, ...parsed.data, active: true };
+  state.travel_packages.unshift(pkg);
+  res.status(201).json({ package: pkg });
+});
+
+router.delete('/packages/:id', (req, res) => {
+  const state = getDemoState();
+  state.travel_packages = (state.travel_packages || []).filter((p) => p.id !== req.params.id);
+  res.json({ ok: true });
+});
+
+// Driver Withdrawals / Payouts
+router.get('/withdrawals', (_req, res) => {
+  const state = getDemoState();
+  const list = (state.withdrawal_requests || []).map((w) => {
+    const u = (state.users || []).find((x) => x.id === w.driver_id);
+    return { ...w, driver_name: u?.name || 'Driver', driver_phone: u?.phone || '' };
+  });
+  res.json({ withdrawals: list });
+});
+
+router.patch('/withdrawals/:id', (req, res) => {
+  const parsed = z.object({ status: z.enum(['paid', 'rejected']) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid status' });
+  const state = getDemoState();
+  const w = (state.withdrawal_requests || []).find((x) => x.id === req.params.id);
+  if (!w) return res.status(404).json({ error: 'Withdrawal not found' });
+  w.status = parsed.data.status;
+  w.processed_at = new Date().toISOString();
+  logAdminAction(req.user.id, 'PAYOUT_UPDATE', `Withdrawal ${w.id} marked ${w.status}`);
+  res.json({ withdrawal: w });
+});
+
+// Push Notifications broadcast
+router.post('/notifications/broadcast', (req, res) => {
+  const parsed = z
+    .object({
+      title: z.string().min(2).max(100),
+      message: z.string().min(3).max(300),
+      targetRole: z.enum(['customer', 'driver', 'all']).default('all'),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid notification' });
+  const state = getDemoState();
+  const item = {
+    id: require('crypto').randomUUID(),
+    user_id: 'all',
+    target_role: parsed.data.targetRole,
+    title: parsed.data.title,
+    message: parsed.data.message,
+    read: false,
+    created_at: new Date().toISOString(),
+  };
+  state.notifications.unshift(item);
+  logAdminAction(req.user.id, 'BROADCAST_NOTIFICATION', `${parsed.data.targetRole}: ${parsed.data.title}`);
+  res.status(201).json({ notification: item });
+});
+
+// Audit logs & Detailed Reports
+router.get('/audit-logs', (_req, res) => {
+  res.json({ logs: (getDemoState().audit_logs || []).slice(0, 100) });
+});
+
+router.get('/reports/detailed', (req, res) => {
+  const state = getDemoState();
+  const trips = state.trips || [];
+  if (req.query.format === 'csv') {
+    const header = 'Trip ID,Status,Vehicle,Trip Type,Pickup,Drop,Distance KM,Fare INR,Payment,Created At\n';
+    const rows = trips
+      .map(
+        (t) =>
+          `"${t.id}","${t.status}","${t.vehicle_type}","${t.trip_type}","${(t.pickup_address || '').replace(/"/g, '""')}","${(t.drop_address || '').replace(/"/g, '""')}",${t.estimated_km || 0},${t.final_fare || t.estimated_fare || 0},"${t.payment_method}","${t.created_at}"`
+      )
+      .join('\n');
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', 'attachment; filename="tn-ride-report.csv"');
+    return res.send(header + rows);
+  }
+  const byVehicle = {};
+  for (const t of trips) {
+    byVehicle[t.vehicle_type] = (byVehicle[t.vehicle_type] || 0) + 1;
+  }
+  return res.json({
+    totalTrips: trips.length,
+    completedTrips: trips.filter((t) => t.status === 'completed').length,
+    cancelledTrips: trips.filter((t) => t.status === 'cancelled').length,
+    byVehicle,
+    dailySeries: [
+      { label: 'Mon', bookings: 12, revenue: 1840 },
+      { label: 'Tue', bookings: 19, revenue: 2950 },
+      { label: 'Wed', bookings: 15, revenue: 2310 },
+      { label: 'Thu', bookings: 24, revenue: 3780 },
+      { label: 'Fri', bookings: 31, revenue: 4920 },
+      { label: 'Sat', bookings: 38, revenue: 6150 },
+      { label: 'Today', bookings: Math.max(8, trips.length), revenue: trips.reduce((a, t) => a + Number(t.final_fare || t.estimated_fare || 0), 0) || 1450 },
+    ],
+  });
 });
 
 module.exports = router;
