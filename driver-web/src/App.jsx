@@ -217,11 +217,13 @@ export default function App() {
     try {
       const res = await apiRequest('/auth/send-otp', { method: 'POST', body: { phone, email: email.trim() || undefined } });
       const channels = [res.liveSms ? 'SMS' : null, res.liveWhatsApp ? 'WhatsApp' : null, res.liveEmail ? 'Email' : null].filter(Boolean);
-      setNote(
-        channels.length
-          ? `OTP sent to +91 ${phone} by ${channels.join(' and ')}`
-          : res.message || `OTP sent to +91 ${phone}`
-      );
+      const baseMsg = channels.length
+        ? `OTP sent to +91 ${phone} by ${channels.join(' and ')}`
+        : res.message || `OTP sent to +91 ${phone}`;
+      setNote(res.demoOtp ? `${baseMsg} • Demo OTP: ${res.demoOtp}` : baseMsg);
+      if (res.demoOtp && !channels.length) {
+        setOtp(String(res.demoOtp).slice(0, 4));
+      }
     } catch (err) {
       setError(err.message);
     }
@@ -478,7 +480,7 @@ export default function App() {
   if (!token) {
     return (
       <div className="shell">
-        <div className="main-scroll" style={{ justifyContent: 'center' }}>
+        <div className="main-scroll" style={{ paddingTop: 24, paddingBottom: 24 }}>
           <div className="auth-box">
             <div style={{ textAlign: 'center', marginBottom: 4 }}>
               <img src="tn-ride-logo.png" alt="TN RIDE" style={{ width: 140, height: 'auto', borderRadius: 14, background: '#fff', padding: 6, marginBottom: 6 }} />
