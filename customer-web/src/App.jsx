@@ -72,6 +72,9 @@ export default function App() {
   const [vehicleType, setVehicleType] = useState('auto');
   const [pickup, setPickup] = useState({ lat: 12.4231, lng: 78.2169, address: 'Kaveripattinam Bus Stand' });
   const [drop, setDrop] = useState({ lat: 12.4292, lng: 78.2175, address: 'Krishnagiri Road Junction' });
+  const [stops, setStops] = useState([]);
+  const [chatMessages, setChatMessages] = useState([]);
+  const [chatInput, setChatInput] = useState('');
   const [activePlaceField, setActivePlaceField] = useState('pickup');
   const [mapPickMode, setMapPickMode] = useState(false);
   const [estimate, setEstimate] = useState(null);
@@ -206,6 +209,7 @@ export default function App() {
                 pickupLng: pickup.lng,
                 dropLat: drop.lat,
                 dropLng: drop.lng,
+                stops: stops.filter((st) => st.lat && st.lng),
                 vehicleType: vehicle.id,
                 tripType,
                 rentalHours,
@@ -224,7 +228,7 @@ export default function App() {
       setFareLoading(false);
     }, 400);
     return () => clearTimeout(handle);
-  }, [token, pickup.lat, pickup.lng, drop.lat, drop.lng, tripType, rentalHours]);
+  }, [token, pickup.lat, pickup.lng, drop.lat, drop.lng, stops, tripType, rentalHours]);
 
   useEffect(() => {
     if (!token) return;
@@ -259,9 +263,20 @@ export default function App() {
 
   useEffect(() => {
     activeTripRef.current = activeTrip;
-    if (!token || !activeTrip?.id) return undefined;
+    if (!token || !activeTrip?.id) {
+      setChatMessages([]);
+      return undefined;
+    }
     const socket = io(SOCKET_URL, { auth: { token } });
     socket.emit('trip:join', activeTrip.id);
+    socket.on('trip:chat_message', (msg) => {
+      if (msg?.trip_id === activeTrip.id) {
+        setChatMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+      }
+    });
+    apiRequest(`/trips/${activeTrip.id}/messages`, { token })
+      .then((res) => setChatMessages(res.messages || []))
+      .catch(() => {});
     const poll = async () => {
       try {
         const track = await apiRequest(`/trips/${activeTrip.id}/track`, { token });
@@ -583,6 +598,7 @@ export default function App() {
           pickupLng: nextPickup.lng,
           dropLat: nextDrop.lat,
           dropLng: nextDrop.lng,
+          stops: stops.filter((st) => st.lat && st.lng),
           vehicleType,
           tripType: bookingTripType,
           rentalHours: bookingTripType === 'rental' ? rentalHours : undefined,
@@ -680,6 +696,7 @@ export default function App() {
           dropLat: drop.lat,
           dropLng: drop.lng,
           dropAddress: drop.address,
+          stops: stops.filter((st) => st.lat && st.lng),
           vehicleType,
           tripType,
           paymentMethod,
@@ -1146,6 +1163,20 @@ export default function App() {
               <input type="radio" checked={paymentMethod === m} onChange={() => setPaymentMethod(m)} />
             </label>
           ))}
+          {paymentMethod === 'upi' && (() => {
+            const vpa = completedTrip.driver_upi_id || 'tnride@upi';
+            const upiUrl = `upi://pay?pa=${encodeURIComponent(vpa)}&pn=${encodeURIComponent('TN Ride')}&am=${Number(totalPayable).toFixed(2)}&cu=INR&tn=${encodeURIComponent(`TN Ride ${completedTrip.id?.slice(0, 8) || ''}`)}`;
+            const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(upiUrl)}`;
+            return (
+              <div style={{ textAlign: 'center', padding: 12, borderRadius: 12, background: '#fffbeb', border: '1px solid #fde68a', display: 'grid', gap: 8, justifyItems: 'center' }}>
+                <div style={{ fontWeight: 800, fontSize: 12 }}>Scan & Pay ₹{totalPayable} via UPI</div>
+                <img src={qrUrl} alt="UPI QR Code" width={150} height={150} style={{ borderRadius: 10, background: '#fff', padding: 4 }} />
+                <a href={upiUrl} className="tn-btn-outline" style={{ textDecoration: 'none', width: 'auto', padding: '6px 14px', fontSize: 12 }}>
+                  Open UPI App ({vpa})
+                </a>
+              </div>
+            );
+          })()}
         </div>
 
         <button type="button" onClick={() => openInvoice(completedTrip.id)} className="tn-btn-outline">
@@ -1409,6 +1440,68 @@ export default function App() {
                 <button onClick={triggerSos} style={{ width: '100%', padding: 12, borderRadius: 999, border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
                   <ShieldAlert size={18} /> {s.emergencySos}
                 </button>
+              </div>
+            )}
+
+            {['accepted', 'arrived', 'started'].includes(activeTrip.status) && (
+              <div className="tn-card" style={{ display: 'grid', gap: 10 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ fontWeight: 800, fontSize: 14 }}>Chat with Driver</div>
+                  <a
+                    href={`/track/${activeTrip.id}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{ fontSize: 12, fontWeight: 800, color: '#b45309', textDecoration: 'underline' }}
+                  >
+                    Live Tracking Link
+                  </a>
+                </div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {["I'm at pickup", 'Please call me', 'Wait 2 mins'].map((quick) => (
+                    <button
+                      key={quick}
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const r = await apiRequest(`/trips/${activeTrip.id}/messages`, { method: 'POST', token, body: { text: quick } });
+                          if (r.message) setChatMessages((prev) => (prev.some((m) => m.id === r.message.id) ? prev : [...prev, r.message]));
+                        } catch {}
+                      }}
+                      style={{ fontSize: 11, fontWeight: 700, padding: '4px 10px', borderRadius: 999, border: '1px solid #fde68a', background: '#fffbeb', cursor: 'pointer' }}
+                    >
+                      {quick}
+                    </button>
+                  ))}
+                </div>
+                {chatMessages.length > 0 && (
+                  <div style={{ maxHeight: 150, overflowY: 'auto', display: 'grid', gap: 6, padding: 8, background: '#f9fafb', borderRadius: 10 }}>
+                    {chatMessages.map((m) => (
+                      <div key={m.id} style={{ textAlign: m.sender_role === 'customer' ? 'right' : 'left', fontSize: 12 }}>
+                        <span style={{ display: 'inline-block', padding: '5px 9px', borderRadius: 10, background: m.sender_role === 'customer' ? '#FFD000' : '#e5e7eb', fontWeight: 600 }}>
+                          {m.text}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!chatInput.trim()) return;
+                    const text = chatInput.trim();
+                    setChatInput('');
+                    try {
+                      const r = await apiRequest(`/trips/${activeTrip.id}/messages`, { method: 'POST', token, body: { text } });
+                      if (r.message) setChatMessages((prev) => (prev.some((m) => m.id === r.message.id) ? prev : [...prev, r.message]));
+                    } catch (err) {
+                      setError(err.message);
+                    }
+                  }}
+                  style={{ display: 'flex', gap: 6 }}
+                >
+                  <input className="tn-input" value={chatInput} onChange={(e) => setChatInput(e.target.value)} placeholder="Message driver..." />
+                  <button type="submit" className="tn-btn-gold" style={{ width: 'auto', padding: '8px 14px', fontSize: 13 }}>Send</button>
+                </form>
               </div>
             )}
           </div>
@@ -1676,6 +1769,45 @@ export default function App() {
                     <ArrowUpDown size={15} />
                   </button>
                 </div>
+
+                {stops.map((st, idx) => (
+                  <div key={idx} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, minWidth: 0 }}>
+                    <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#f59e0b', marginTop: 18, flexShrink: 0 }} />
+                    <LocationSearch
+                      label={`Stop ${idx + 1}`}
+                      value={st.address}
+                      placeholder="Add intermediate stop"
+                      lang={lang}
+                      lat={pickup.lat}
+                      lng={pickup.lng}
+                      tripType={tripType}
+                      onChangeText={(address) => {
+                        setStops((prev) => prev.map((item, i) => (i === idx ? { ...item, address } : item)));
+                      }}
+                      onSelect={(place) => {
+                        const p = placeFromResult(place);
+                        setStops((prev) => prev.map((item, i) => (i === idx ? p : item)));
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setStops((prev) => prev.filter((_, i) => i !== idx))}
+                      style={{ border: 'none', background: '#fee2e2', color: '#991b1b', borderRadius: 8, padding: '8px 10px', cursor: 'pointer', marginTop: 16, fontWeight: 800, flexShrink: 0 }}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+
+                {stops.length < 2 && (
+                  <button
+                    type="button"
+                    onClick={() => setStops((prev) => [...prev, { lat: null, lng: null, address: '' }])}
+                    style={{ border: '1px dashed #d1d5db', background: '#f9fafb', borderRadius: 10, padding: '6px 10px', fontSize: 12, fontWeight: 700, cursor: 'pointer', color: '#374151' }}
+                  >
+                    + Add Stop (max 2)
+                  </button>
+                )}
 
                 {(fareLoading || vehicleEstimates[vehicleType]) && (
                   <div

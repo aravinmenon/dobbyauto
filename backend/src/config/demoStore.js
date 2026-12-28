@@ -386,6 +386,7 @@ function createInitialState() {
     ],
     audit_logs: [],
     rejected_trips: [],
+    trip_messages: [],
   };
 }
 
@@ -1088,6 +1089,48 @@ async function demoQuery(text, params = []) {
     t.fare_breakdown = params[3];
     t.rental_hours = params[4];
     return { rows: [t] };
+  }
+  if (sql.startsWith('SELECT id, customer_id, driver_id FROM trips WHERE id = $1')) {
+    return { rows: state.trips.filter((t) => t.id === params[0]) };
+  }
+  if (sql.startsWith('UPDATE trips SET stops = $1 WHERE id = $2')) {
+    const t = state.trips.find((x) => x.id === params[1]);
+    if (!t) return { rows: [] };
+    t.stops = typeof params[0] === 'string' ? JSON.parse(params[0]) : (params[0] || []);
+    return { rows: [t] };
+  }
+  if (sql.startsWith('INSERT INTO trip_messages (trip_id, sender_id, sender_role, sender_name, text)')) {
+    if (!state.trip_messages) state.trip_messages = [];
+    const msg = {
+      id: uuid(),
+      trip_id: params[0],
+      sender_id: params[1],
+      sender_role: params[2],
+      sender_name: params[3],
+      text: params[4],
+      created_at: nowIso(),
+    };
+    state.trip_messages.push(msg);
+    return { rows: [msg] };
+  }
+  if (sql.startsWith('SELECT * FROM trip_messages WHERE trip_id = $1 ORDER BY created_at ASC')) {
+    const rows = (state.trip_messages || []).filter((m) => m.trip_id === params[0]);
+    return { rows };
+  }
+  if (sql.startsWith('SELECT t.*, du.name AS driver_name, du.phone AS driver_phone, d.vehicle_number, d.upi_id AS driver_upi_id FROM trips t')) {
+    const t = state.trips.find((x) => x.id === params[0]);
+    if (!t) return { rows: [] };
+    const du = t.driver_id ? state.users.find((u) => u.id === t.driver_id) : null;
+    const drv = t.driver_id ? state.drivers.find((d) => d.user_id === t.driver_id) : null;
+    return {
+      rows: [{
+        ...t,
+        driver_name: du?.name || null,
+        driver_phone: du?.phone || null,
+        vehicle_number: drv?.vehicle_number || null,
+        driver_upi_id: drv?.upi_id || null,
+      }],
+    };
   }
   if (sql.startsWith('UPDATE users SET is_active = $1, is_verified = $2 WHERE id = $3')) {
     const u = state.users.find((x) => x.id === params[2]);

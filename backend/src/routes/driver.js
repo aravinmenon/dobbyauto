@@ -583,4 +583,34 @@ router.post('/withdraw', async (req, res) => {
   return res.status(201).json({ withdrawal: reqItem });
 });
 
+// Driver demand hotspots & daily bonus target
+router.get('/demand', async (req, res, next) => {
+  try {
+    const todayPrefix = new Date().toISOString().slice(0, 10);
+    const { rows } = await db.query(
+      `SELECT id, status, final_fare, completed_at, created_at FROM trips WHERE driver_id = $1 AND status = 'completed' ORDER BY created_at DESC LIMIT 50`,
+      [req.user.id]
+    );
+    const completedToday = rows.filter((t) => String(t.completed_at || t.created_at || '').startsWith(todayPrefix)).length;
+    const targetTrips = 5;
+    const bonusAmount = 150;
+    return res.json({
+      hotspots: [
+        { id: 'hs_bus_stand', name: 'Kaveripattinam Bus Stand', level: 'HIGH', bonus: '+₹20 peak' },
+        { id: 'hs_market', name: 'Kaveripattinam Daily Market', level: 'HIGH', bonus: '+₹15 peak' },
+        { id: 'hs_krishnagiri', name: 'Krishnagiri New Bus Stand', level: 'HIGH', bonus: '+₹25 peak' },
+        { id: 'hs_junction', name: 'Krishnagiri Road Junction', level: 'MEDIUM', bonus: 'Steady' },
+      ],
+      dailyTarget: {
+        completedToday,
+        targetTrips,
+        bonusAmount,
+        unlocked: completedToday >= targetTrips,
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 module.exports = router;

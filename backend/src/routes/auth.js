@@ -29,7 +29,7 @@ function allowTestOtpBypass() {
 }
 
 function requireLiveOtpDelivery() {
-  if (isTestEnv()) return false;
+  if (isTestEnv() || env.demoMode) return false;
   const status = providerStatus();
   return status.notifyMode === 'live' || env.nodeEnv === 'production';
 }
@@ -64,7 +64,7 @@ function otpDeliveryError(notify) {
 }
 
 function testOtpPayload(otp, phone, notify) {
-  if (!isTestEnv()) return {};
+  if (!isTestEnv() && !env.demoMode) return {};
   return {
     demoOtp: otp,
     demoSmsText: notify.liveSms
@@ -107,7 +107,7 @@ router.post('/send-otp', async (req, res) => {
       notify: publicNotifyResult(notify),
     });
   }
-  if (!delivered) {
+  if (!delivered && !env.demoMode) {
     otpStore.delete(phone);
     return res.status(502).json({ error: otpDeliveryError(notify) });
   }

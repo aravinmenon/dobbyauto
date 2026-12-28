@@ -31,6 +31,16 @@ const coordsSchema = z.object({
   pickupLng: z.number().min(-180).max(180),
   dropLat: z.number().min(-90).max(90),
   dropLng: z.number().min(-180).max(180),
+  stops: z
+    .array(
+      z.object({
+        lat: z.number().min(-90).max(90),
+        lng: z.number().min(-180).max(180),
+        address: z.string().max(255).optional(),
+      })
+    )
+    .max(2)
+    .optional(),
   vehicleType: z.enum(['auto', 'mini', 'sedan', 'suv', 'tempo', 'van']).default('auto'),
   tripType: z.enum(['local', 'outstation', 'oneway', 'roundtrip', 'rental', 'airport', 'scheduled']).default('local'),
 });
@@ -82,7 +92,7 @@ router.post('/estimate', requireAuth, async (req, res, next) => {
       return res.status(400).json({ error: 'Invalid coordinates', details: parsed.error.flatten() });
     }
 
-    const { pickupLat, pickupLng, dropLat, dropLng, vehicleType, tripType } = parsed.data;
+    const { pickupLat, pickupLng, dropLat, dropLng, stops, vehicleType, tripType } = parsed.data;
     const config =
       (await fareService.getActiveFareConfig('Kaveripattinam', vehicleType, tripType)) ||
       (tripType !== 'local' ? await fareService.getActiveFareConfig('Kaveripattinam', vehicleType, 'local') : null);
@@ -90,7 +100,14 @@ router.post('/estimate', requireAuth, async (req, res, next) => {
       return res.status(404).json({ error: `Fare not configured for ${vehicleType} (${tripType})` });
     }
 
-    const route = await fareService.getRouteDistanceKm(pickupLat, pickupLng, dropLat, dropLng);
+    const cleanStops = Array.isArray(stops) ? stops.slice(0, 2) : [];
+    const route = cleanStops.length
+      ? await fareService.getMultiStopRouteDistanceKm([
+          { lat: pickupLat, lng: pickupLng },
+          ...cleanStops,
+          { lat: dropLat, lng: dropLng },
+        ])
+      : await fareService.getRouteDistanceKm(pickupLat, pickupLng, dropLat, dropLng);
     try {
       assertLocalAreaTrip(tripType, route.distanceKm);
     } catch (err) {
@@ -161,7 +178,14 @@ router.post('/', requireAuth, requireRole('customer'), async (req, res, next) =>
       return res.status(404).json({ error: 'Service not available for selected vehicle/trip type' });
     }
 
-    const route = await fareService.getRouteDistanceKm(d.pickupLat, d.pickupLng, d.dropLat, d.dropLng);
+    const cleanStops = Array.isArray(d.stops) ? d.stops.slice(0, 2) : [];
+    const route = cleanStops.length
+      ? await fareService.getMultiStopRouteDistanceKm([
+          { lat: d.pickupLat, lng: d.pickupLng },
+          ...cleanStops,
+          { lat: d.dropLat, lng: d.dropLng },
+        ])
+      : await fareService.getRouteDistanceKm(d.pickupLat, d.pickupLng, d.dropLat, d.dropLng);
     try {
       assertLocalAreaTrip(d.tripType, route.distanceKm);
     } catch (err) {
@@ -216,6 +240,10 @@ router.post('/', requireAuth, requireRole('customer'), async (req, res, next) =>
       `UPDATE trips SET coupon_code = $1, discount_amount = $2, invoice_number = $3, fare_breakdown = $4, rental_hours = $5 WHERE id = $6`,
       [trip.coupon_code || null, discountAmount, invoiceNumber, JSON.stringify(fare), d.rentalHours || null, trip.id]
     );
+    if (cleanStops.length) {
+      trip.stops = cleanStops;
+      await db.query(`UPDATE trips SET stops = $1 WHERE id = $2`, [JSON.stringify(cleanStops), trip.id]);
+    }
     await catalogService.recordStatus({
       tripId: trip.id,
       status: 'requested',
@@ -628,6 +656,99 @@ router.post('/:id/invoice/send', requireAuth, async (req, res, next) => {
       invoiceNumber: sent.send.invoiceNumber,
       send: sent.send,
     });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// Public live tracking endpoint (no auth, safe non-PII fields only)
+router.get('/public/:id', async (req, res, next) => {
+  try {
+    const { rows } = await db.query(
+      `SELECT t.*, du.name AS driver_name, du.phone AS driver_phone, d.vehicle_number, d.upi_id AS driver_upi_id
+       FROM trips t
+       LEFT JOIN users du ON du.id = t.driver_id
+       LEFT JOIN drivers d ON d.user_id = t.driver_id
+       WHERE t.id = $1`,
+      [req.params.id]
+    );
+    const trip = rows[0];
+    if (!trip) return res.status(404).json({ error: 'Trip not found' });
+    const tracking = await snapshotForTrip(trip);
+    const fare = Number(trip.final_fare || trip.estimated_fare || 0);
+    const vpa = trip.driver_upi_id || 'tnride@upi';
+    const upiPayUrl = `upi://pay?pa=${encodeURIComponent(vpa)}&pn=${encodeURIComponent('TN Ride')}&am=${fare.toFixed(2)}&cu=INR&tn=${encodeURIComponent(`TN Ride ${trip.invoice_number || trip.id.slice(0, 8)}`)}`;
+    return res.json({
+      trip: {
+        id: trip.id,
+        status: trip.status,
+        vehicleType: trip.vehicle_type,
+        pickupAddress: trip.pickup_address,
+        dropAddress: trip.drop_address,
+        pickupLat: Number(trip.pickup_lat),
+        pickupLng: Number(trip.pickup_lng),
+        dropLat: Number(trip.drop_lat),
+        dropLng: Number(trip.drop_lng),
+        stops: Array.isArray(trip.stops) ? trip.stops : [],
+        estimatedKm: Number(trip.estimated_km || 0),
+        estimatedFare: Number(trip.estimated_fare || 0),
+        finalFare: trip.final_fare ? Number(trip.final_fare) : null,
+        driverName: trip.driver_name || null,
+        vehicleNumber: trip.vehicle_number || null,
+        upiPayUrl,
+      },
+      tracking,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// In-app driver <-> customer trip chat
+router.get('/:id/messages', requireAuth, async (req, res, next) => {
+  try {
+    const tripRes = await db.query('SELECT id, customer_id, driver_id FROM trips WHERE id = $1', [req.params.id]);
+    const trip = tripRes.rows[0];
+    if (!trip) return res.status(404).json({ error: 'Trip not found' });
+    if (req.user.role !== 'admin' && trip.customer_id !== req.user.id && trip.driver_id !== req.user.id) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+    const { rows } = await db.query(
+      'SELECT * FROM trip_messages WHERE trip_id = $1 ORDER BY created_at ASC',
+      [trip.id]
+    );
+    return res.json({ messages: rows });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/:id/messages', requireAuth, async (req, res, next) => {
+  try {
+    const text = String(req.body?.text || '').trim();
+    if (!text || text.length > 500) {
+      return res.status(400).json({ error: 'Message must be 1 to 500 characters' });
+    }
+    const tripRes = await db.query('SELECT id, customer_id, driver_id FROM trips WHERE id = $1', [req.params.id]);
+    const trip = tripRes.rows[0];
+    if (!trip) return res.status(404).json({ error: 'Trip not found' });
+    if (req.user.role !== 'admin' && trip.customer_id !== req.user.id && trip.driver_id !== req.user.id) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+    const userRes = await db.query('SELECT name FROM users WHERE id = $1', [req.user.id]);
+    const senderName = userRes.rows[0]?.name || req.user.role;
+    const { rows } = await db.query(
+      `INSERT INTO trip_messages (trip_id, sender_id, sender_role, sender_name, text)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING *`,
+      [trip.id, req.user.id, req.user.role, senderName, text]
+    );
+    const msg = rows[0];
+    const io = getIO();
+    io?.to(`trip:${trip.id}`).emit('trip:chat_message', msg);
+    if (trip.customer_id) io?.to(`user:${trip.customer_id}`).emit('trip:chat_message', msg);
+    if (trip.driver_id) io?.to(`driver:${trip.driver_id}`).emit('trip:chat_message', msg);
+    return res.status(201).json({ message: msg });
   } catch (err) {
     return next(err);
   }

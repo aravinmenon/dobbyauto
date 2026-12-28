@@ -124,6 +124,67 @@ function resolveApkPath(file) {
   return candidates.find((candidate) => fs.existsSync(candidate));
 }
 
+app.get('/track/:id', (req, res) => {
+  const tripId = encodeURIComponent(req.params.id);
+  res.type('html').send(`<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TN RIDE — Live Trip Tracking</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+      body { font-family: Inter, system-ui, sans-serif; margin: 0; background: #fffbeb; color: #111827; }
+      .wrap { max-width: 640px; margin: 0 auto; padding: 16px; display: grid; gap: 12px; }
+      .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 16px; padding: 14px; }
+      #map { height: 320px; border-radius: 16px; border: 1px solid #e5e7eb; }
+      .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #fef3c7; font-weight: 800; font-size: 12px; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="card" style="display:flex;justify-content:space-between;align-items:center">
+        <div><b>TN RIDE Live Tracking</b><div id="route" style="font-size:12px;color:#6b7280">Loading...</div></div>
+        <span id="status" class="badge">...</span>
+      </div>
+      <div id="map"></div>
+      <div class="card" id="meta" style="font-size:13px">Loading driver details...</div>
+    </div>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+      const map = L.map('map').setView([12.4231, 78.2169], 13);
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { subdomains: 'abcd' }).addTo(map);
+      const layer = L.layerGroup().addTo(map);
+      async function refresh() {
+        const res = await fetch('/api/v1/trips/public/${tripId}');
+        if (!res.ok) return;
+        const data = await res.json();
+        const t = data.trip;
+        document.getElementById('status').textContent = String(t.status || '').toUpperCase();
+        document.getElementById('route').textContent = t.pickupAddress + ' → ' + t.dropAddress;
+        document.getElementById('meta').innerHTML =
+          '<b>Driver:</b> ' + (t.driverName || 'Assigning...') +
+          (t.vehicleNumber ? ' (' + t.vehicleNumber + ')' : '') +
+          '<br/><b>Distance:</b> ' + t.estimatedKm + ' km • <b>Fare:</b> ₹' + (t.finalFare || t.estimatedFare);
+        layer.clearLayers();
+        const pts = [[t.pickupLat, t.pickupLng], [t.dropLat, t.dropLng]];
+        L.circleMarker(pts[0], { radius: 8, color: '#166534', fillColor: '#22c55e', fillOpacity: 1 }).addTo(layer);
+        L.circleMarker(pts[1], { radius: 8, color: '#b91c1c', fillColor: '#ef4444', fillOpacity: 1 }).addTo(layer);
+        L.polyline(pts, { color: '#f59e0b', weight: 4, dashArray: '8 6' }).addTo(layer);
+        if (data.tracking && data.tracking.driverLocation) {
+          const d = [data.tracking.driverLocation.lat, data.tracking.driverLocation.lng];
+          L.circleMarker(d, { radius: 10, color: '#111827', fillColor: '#facc15', fillOpacity: 1 }).addTo(layer);
+          pts.push(d);
+        }
+        map.fitBounds(pts, { padding: [24, 24], maxZoom: 16 });
+      }
+      refresh();
+      setInterval(refresh, 5000);
+    </script>
+  </body>
+</html>`);
+});
+
 app.get('/download', (_req, res) => {
   res.type('html').send(`<!DOCTYPE html>
 <html lang="en">

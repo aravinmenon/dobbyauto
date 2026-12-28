@@ -47,6 +47,26 @@ async function getRouteDistanceKm(pickupLat, pickupLng, dropLat, dropLng) {
   };
 }
 
+async function getMultiStopRouteDistanceKm(points = []) {
+  if (!Array.isArray(points) || points.length < 2) {
+    return { distanceKm: 0.5, durationMin: 2, source: 'fallback' };
+  }
+  let totalKm = 0;
+  let totalMin = 0;
+  let source = 'osrm';
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const seg = await getRouteDistanceKm(points[i].lat, points[i].lng, points[i + 1].lat, points[i + 1].lng);
+    totalKm += Number(seg.distanceKm || 0);
+    totalMin += Number(seg.durationMin || 0);
+    if (seg.source !== 'osrm') source = seg.source;
+  }
+  return {
+    distanceKm: Math.max(0.2, Number(totalKm.toFixed(2))),
+    durationMin: Math.max(1, Math.round(totalMin)),
+    source,
+  };
+}
+
 function isNightHour(date = new Date()) {
   const hour = date.getHours();
   return hour >= 22 || hour < 5;
@@ -103,6 +123,7 @@ async function getActiveFareConfig(city = 'Kaveripattinam', vehicleType = 'auto'
 module.exports = {
   haversineKm,
   getRouteDistanceKm,
+  getMultiStopRouteDistanceKm,
   calculateFare,
   getActiveFareConfig,
 };

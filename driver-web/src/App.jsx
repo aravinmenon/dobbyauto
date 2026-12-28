@@ -88,6 +88,9 @@ export default function App() {
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   const [withdrawAmount, setWithdrawAmount] = useState('500');
+  const [demandData, setDemandData] = useState(null);
+  const [chatMessages, setChatMessages] = useState([]);
+  const [chatInput, setChatInput] = useState('');
   const [customerRating, setCustomerRating] = useState(5);
   const s = STRINGS[lang] || STRINGS.en;
   const expiringDocs = documents.filter((d) => {
@@ -111,13 +114,15 @@ export default function App() {
   const refresh = useCallback(async () => {
     if (!token) return;
     try {
-      const [meRes, profile, active, open, earn] = await Promise.all([
+      const [meRes, profile, active, open, earn, demand] = await Promise.all([
         apiRequest('/auth/me', { token }),
         apiRequest('/driver/profile', { token }),
         apiRequest('/trips/active', { token }),
         apiRequest('/driver/trips/open', { token }),
         apiRequest('/driver/earnings', { token }).catch(() => null),
+        apiRequest('/driver/demand', { token }).catch(() => null),
       ]);
+      setDemandData(demand);
       setUser(meRes.user);
       setDriver(profile.driver);
       setDocuments(profile.documents || []);
@@ -140,9 +145,15 @@ export default function App() {
         setCountdown(30);
       }
       if (active.trip?.id) {
-        const track = await apiRequest(`/trips/${active.trip.id}/track`, { token });
+        const [track, msgs] = await Promise.all([
+          apiRequest(`/trips/${active.trip.id}/track`, { token }),
+          apiRequest(`/trips/${active.trip.id}/messages`, { token }).catch(() => ({ messages: [] })),
+        ]);
         if (track.driverLocation) setDriverLocation(track.driverLocation);
         setDistanceKm(track.distanceKm);
+        setChatMessages(msgs.messages || []);
+      } else {
+        setChatMessages([]);
       }
     } catch (err) {
       if (String(err.message).toLowerCase().includes('token')) {
@@ -156,6 +167,11 @@ export default function App() {
     if (!token) return undefined;
     refresh();
     const socket = io(SOCKET_URL, { auth: { token } });
+    socket.on('trip:chat_message', (msg) => {
+      if (msg) {
+        setChatMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+      }
+    });
     socket.on('trip:new_request', (payload) => {
       setIncoming({
         id: payload.tripId,
@@ -630,6 +646,36 @@ export default function App() {
                 {s.viewRequests} ({openTrips.length})
               </button>
             </div>
+
+            {demandData && (
+              <div className="card" style={{ display: 'grid', gap: 10 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ fontWeight: 800, fontSize: 14 }}>Daily Bonus Target</div>
+                  <span style={{ fontSize: 12, fontWeight: 900, color: '#b45309' }}>
+                    {demandData.dailyTarget?.completedToday || 0} / {demandData.dailyTarget?.targetTrips || 5} rides → ₹{demandData.dailyTarget?.bonusAmount || 150}
+                  </span>
+                </div>
+                <div style={{ height: 8, borderRadius: 999, background: '#fef3c7', overflow: 'hidden' }}>
+                  <div
+                    style={{
+                      height: '100%',
+                      width: `${Math.min(100, ((demandData.dailyTarget?.completedToday || 0) / (demandData.dailyTarget?.targetTrips || 5)) * 100)}%`,
+                      background: '#f59e0b',
+                    }}
+                  />
+                </div>
+                <div style={{ fontWeight: 800, fontSize: 13 }}>High-Demand Pickup Zones</div>
+                <div style={{ display: 'grid', gap: 6 }}>
+                  {(demandData.hotspots || []).map((hs) => (
+                    <div key={hs.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, padding: '6px 8px', borderRadius: 8, background: '#fffbeb' }}>
+                      <b>{hs.name}</b>
+                      <span style={{ fontWeight: 800, color: hs.level === 'HIGH' ? '#dc2626' : '#16a34a' }}>{hs.level} • {hs.bonus}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <BusinessAds ads={businessAds} watchUrl={adsWatchUrl()} />
           </div>
         )}
@@ -697,6 +743,64 @@ export default function App() {
                 {distanceKm != null && <div style={{ fontSize: 12, color: '#6b7280' }}>Distance to target: {distanceKm} km</div>}
                 <div style={{ fontSize: 13 }}><b>Pickup:</b> {activeTrip.pickup_address}</div>
                 <div style={{ fontSize: 13 }}><b>Drop:</b> {activeTrip.drop_address}</div>
+                {Array.isArray(activeTrip.stops) && activeTrip.stops.length > 0 && (
+                  <div style={{ fontSize: 12, color: '#6b7280' }}>
+                    <b>Stops:</b> {activeTrip.stops.map((st) => st.address).filter(Boolean).join(' → ')}
+                  </div>
+                )}
+
+                <div style={{ display: 'grid', gap: 8, padding: 10, borderRadius: 12, background: '#f9fafb' }}>
+                  <div style={{ fontWeight: 800, fontSize: 13 }}>Chat with Customer</div>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {['On my way', 'Arrived at pickup', 'Please share OTP'].map((quick) => (
+                      <button
+                        key={quick}
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            const r = await apiRequest(`/trips/${activeTrip.id}/messages`, { method: 'POST', token, body: { text: quick } });
+                            if (r.message) setChatMessages((prev) => (prev.some((m) => m.id === r.message.id) ? prev : [...prev, r.message]));
+                          } catch {}
+                        }}
+                        style={{ fontSize: 11, fontWeight: 700, padding: '4px 9px', borderRadius: 999, border: '1px solid #fde68a', background: '#fffbeb', cursor: 'pointer' }}
+                      >
+                        {quick}
+                      </button>
+                    ))}
+                  </div>
+                  {chatMessages.length > 0 && (
+                    <div style={{ maxHeight: 120, overflowY: 'auto', display: 'grid', gap: 4 }}>
+                      {chatMessages.map((m) => (
+                        <div key={m.id} style={{ textAlign: m.sender_role === 'driver' ? 'right' : 'left', fontSize: 12 }}>
+                          <span style={{ display: 'inline-block', padding: '4px 8px', borderRadius: 8, background: m.sender_role === 'driver' ? '#FFD000' : '#e5e7eb', fontWeight: 600 }}>
+                            {m.text}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <input className="input" value={chatInput} onChange={(e) => setChatInput(e.target.value)} placeholder="Message customer..." />
+                    <button
+                      type="button"
+                      className="btn gold"
+                      style={{ width: 'auto', padding: '8px 14px' }}
+                      onClick={async () => {
+                        if (!chatInput.trim()) return;
+                        const text = chatInput.trim();
+                        setChatInput('');
+                        try {
+                          const r = await apiRequest(`/trips/${activeTrip.id}/messages`, { method: 'POST', token, body: { text } });
+                          if (r.message) setChatMessages((prev) => (prev.some((m) => m.id === r.message.id) ? prev : [...prev, r.message]));
+                        } catch (err) {
+                          setError(err.message);
+                        }
+                      }}
+                    >
+                      Send
+                    </button>
+                  </div>
+                </div>
 
                 <div style={{ display: 'flex', gap: 8 }}>
                   <a
