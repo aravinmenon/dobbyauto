@@ -417,6 +417,32 @@ async function demoQuery(text, params = []) {
     const email = String(params[0] || '').toLowerCase();
     return { rows: state.users.filter((u) => u.email && u.email.toLowerCase() === email) };
   }
+  if (sql.startsWith('SELECT * FROM users WHERE LOWER(username) = LOWER($1) AND id <> $2')) {
+    const uname = String(params[0] || '').toLowerCase();
+    return { rows: state.users.filter((u) => u.username && u.username.toLowerCase() === uname && u.id !== params[1]) };
+  }
+  if (sql.startsWith('SELECT * FROM users WHERE LOWER(username) = LOWER($1)')) {
+    const uname = String(params[0] || '').toLowerCase();
+    return { rows: state.users.filter((u) => u.username && u.username.toLowerCase() === uname) };
+  }
+  if (sql.startsWith('UPDATE users SET username = $1, password_hash = $2 WHERE id = $3')) {
+    const u = state.users.find((x) => x.id === params[2]);
+    if (u) {
+      u.username = params[0];
+      u.password_hash = params[1];
+    }
+    return { rows: u ? [u] : [] };
+  }
+  if (sql.startsWith('UPDATE users SET phone = $1 WHERE id = $2')) {
+    const u = state.users.find((x) => x.id === params[1]);
+    if (u) u.phone = params[0];
+    return { rows: u ? [u] : [] };
+  }
+  if (sql.startsWith('UPDATE users SET avatar_url = $1 WHERE id = $2')) {
+    const u = state.users.find((x) => x.id === params[1]);
+    if (u) u.avatar_url = params[0];
+    return { rows: u ? [u] : [] };
+  }
   if (sql.startsWith('INSERT INTO users (name, phone, email, role, language, auth_provider, provider_user_id, avatar_url, profile_completed)')) {
     const user = {
       id: uuid(),

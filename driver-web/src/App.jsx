@@ -82,6 +82,14 @@ export default function App() {
   const [demandData, setDemandData] = useState(null);
   const [chatMessages, setChatMessages] = useState([]);
   const [chatInput, setChatInput] = useState('');
+  const [loginMode, setLoginMode] = useState('otp'); // otp | password | forgot
+  const [loginUsername, setLoginUsername] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [setupUsername, setSetupUsername] = useState('');
+  const [setupPassword, setSetupPassword] = useState('');
+  const [needsCredentials, setNeedsCredentials] = useState(false);
+  const [forgotOtp, setForgotOtp] = useState('');
+  const [forgotNewPassword, setForgotNewPassword] = useState('');
   const audioCtxRef = useRef(null);
   const alertLoopRef = useRef(null);
 
@@ -146,6 +154,7 @@ export default function App() {
       ]);
       setDemandData(demand);
       setUser(meRes.user);
+      setNeedsCredentials(Boolean(meRes.needsCredentials || meRes.user?.needsCredentials));
       setDriver(profile.driver);
       setDocuments(profile.documents || []);
       if (profile.driver) {
@@ -317,6 +326,43 @@ export default function App() {
       });
       localStorage.setItem('dobby_drv_token', res.token);
       setToken(res.token);
+      setNeedsCredentials(Boolean(res.needsCredentials || res.user?.needsCredentials));
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function passwordLogin(e) {
+    e.preventDefault();
+    setError('');
+    try {
+      const res = await apiRequest('/auth/password-login', {
+        method: 'POST',
+        body: { username: loginUsername.trim(), password: loginPassword, role: 'driver' },
+      });
+      localStorage.setItem('dobby_drv_token', res.token);
+      setToken(res.token);
+      setNeedsCredentials(false);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function saveDriverCredentials(e) {
+    e.preventDefault();
+    setError('');
+    try {
+      const res = await apiRequest('/auth/set-credentials', {
+        method: 'POST',
+        token,
+        body: { username: setupUsername.trim(), password: setupPassword },
+      });
+      localStorage.setItem('dobby_drv_token', res.token);
+      setToken(res.token);
+      setUser(res.user);
+      setSetupPassword('');
+      setNeedsCredentials(false);
+      setNote('Username and password saved.');
     } catch (err) {
       setError(err.message);
     }
@@ -572,27 +618,83 @@ export default function App() {
             </div>
             {error && <div className="card" style={{ background: '#fee2e2', color: '#991b1b' }}>{error}</div>}
             {note && <div className="card" style={{ background: '#ecfdf5', color: '#065f46' }}>{note}</div>}
-            <form onSubmit={login} className="card" style={{ display: 'grid', gap: 10 }}>
-              <label style={{ fontSize: 12, fontWeight: 700 }}>
-                {s.mobile}
-                <input className="input" style={{ marginTop: 4 }} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="9111111111" />
-              </label>
-              <label style={{ fontSize: 12, fontWeight: 700 }}>
-                Email for free OTP (optional)
-                <input className="input" style={{ marginTop: 4 }} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="driver@email.com" />
-              </label>
-              <button type="button" className="btn outline" onClick={sendOtp}>{s.getOtp}</button>
-              <a href={whatsappLinkUrl()} target="_blank" rel="noreferrer" style={{ color: '#166534', fontSize: 13, fontWeight: 700, textAlign: 'center' }}>
-                Link free WhatsApp OTP
-              </a>
-              <a href={emailSetupUrl()} target="_blank" rel="noreferrer" style={{ color: '#1d4ed8', fontSize: 13, fontWeight: 700, textAlign: 'center' }}>
-                Send free email OTP
-              </a>
-              <label style={{ fontSize: 12, fontWeight: 700 }}>
-                {s.otp}
-                <input className="input" style={{ marginTop: 4 }} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="4-digit OTP" inputMode="numeric" maxLength={4} />
-              </label>
-              <button type="submit" className="btn gold">{s.signIn}</button>
+            <div className="card" style={{ display: 'grid', gap: 10 }}>
+              <div style={{ display: 'flex', gap: 6, background: '#f3f4f6', padding: 4, borderRadius: 12 }}>
+                <button
+                  type="button"
+                  onClick={() => { setLoginMode('password'); setError(''); }}
+                  style={{ flex: 1, border: 'none', borderRadius: 10, padding: '8px 10px', fontWeight: 800, fontSize: 13, cursor: 'pointer', background: loginMode === 'password' ? '#FFD000' : 'transparent' }}
+                >
+                  Username & Password
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setLoginMode('otp'); setError(''); }}
+                  style={{ flex: 1, border: 'none', borderRadius: 10, padding: '8px 10px', fontWeight: 800, fontSize: 13, cursor: 'pointer', background: loginMode === 'otp' ? '#FFD000' : 'transparent' }}
+                >
+                  Mobile OTP
+                </button>
+              </div>
+
+              {loginMode === 'password' ? (
+                <form onSubmit={passwordLogin} style={{ display: 'grid', gap: 10 }}>
+                  <input className="input" value={loginUsername} onChange={(e) => setLoginUsername(e.target.value)} placeholder="Driver username" required />
+                  <input className="input" type="password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} placeholder="Password (min 8 chars)" required />
+                  <button type="submit" className="btn gold">{s.signIn}</button>
+                  <button type="button" onClick={() => { setLoginMode('forgot'); setError(''); }} style={{ border: 'none', background: 'transparent', color: '#b45309', fontWeight: 700, fontSize: 13, cursor: 'pointer', textDecoration: 'underline' }}>
+                    Forgot password?
+                  </button>
+                </form>
+              ) : loginMode === 'forgot' ? (
+                <div style={{ display: 'grid', gap: 8 }}>
+                  <input className="input" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit mobile" />
+                  <button type="button" className="btn outline" onClick={sendOtp}>Send Reset OTP</button>
+                  <input className="input" value={forgotOtp} onChange={(e) => setForgotOtp(e.target.value)} placeholder="4-digit OTP" />
+                  <input className="input" type="password" value={forgotNewPassword} onChange={(e) => setForgotNewPassword(e.target.value)} placeholder="New password (min 8 chars)" />
+                  <button
+                    type="button"
+                    className="btn gold"
+                    onClick={async () => {
+                      setError('');
+                      try {
+                        await apiRequest('/auth/reset-password', { method: 'POST', body: { phone, otp: forgotOtp, newPassword: forgotNewPassword, role: 'driver' } });
+                        setLoginMode('password');
+                        setNote('Password updated. Sign in with your username and password.');
+                      } catch (err) {
+                        setError(err.message);
+                      }
+                    }}
+                  >
+                    Reset Password
+                  </button>
+                  <button type="button" onClick={() => setLoginMode('password')} style={{ border: 'none', background: 'transparent', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}>
+                    Back to Username Login
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={login} style={{ display: 'grid', gap: 10 }}>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>
+                    {s.mobile}
+                    <input className="input" style={{ marginTop: 4 }} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="9111111111" />
+                  </label>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>
+                    Email for free OTP (optional)
+                    <input className="input" style={{ marginTop: 4 }} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="driver@email.com" />
+                  </label>
+                  <button type="button" className="btn outline" onClick={sendOtp}>{s.getOtp}</button>
+                  <a href={whatsappLinkUrl()} target="_blank" rel="noreferrer" style={{ color: '#166534', fontSize: 13, fontWeight: 700, textAlign: 'center' }}>
+                    Link free WhatsApp OTP
+                  </a>
+                  <a href={emailSetupUrl()} target="_blank" rel="noreferrer" style={{ color: '#1d4ed8', fontSize: 13, fontWeight: 700, textAlign: 'center' }}>
+                    Send free email OTP
+                  </a>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>
+                    {s.otp}
+                    <input className="input" style={{ marginTop: 4 }} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="4-digit OTP" inputMode="numeric" maxLength={4} />
+                  </label>
+                  <button type="submit" className="btn gold">{s.signIn}</button>
+                </form>
+              )}
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#9ca3af', fontSize: 12, fontWeight: 600 }}>
                 <span style={{ flex: 1, height: 1, background: '#e5e7eb' }} />
@@ -640,6 +742,25 @@ export default function App() {
                   Download Driver APK
                 </a>
               )}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (needsCredentials) {
+    return (
+      <div className="shell">
+        <div className="main-scroll" style={{ paddingTop: 24, paddingBottom: 24 }}>
+          <div className="auth-box">
+            <form onSubmit={saveDriverCredentials} className="card" style={{ display: 'grid', gap: 10 }}>
+              <h2 style={{ margin: 0, fontSize: 20, fontWeight: 900 }}>Set driver username & password</h2>
+              <p style={{ margin: 0, fontSize: 12, color: '#6b7280' }}>Use these to sign in next time. Your approval status stays unchanged.</p>
+              {error && <div style={{ background: '#fee2e2', color: '#991b1b', padding: 8, borderRadius: 8, fontSize: 12 }}>{error}</div>}
+              <input className="input" value={setupUsername} onChange={(e) => setSetupUsername(e.target.value)} placeholder="Username" required />
+              <input className="input" type="password" value={setupPassword} onChange={(e) => setSetupPassword(e.target.value)} placeholder="Password (min 8 chars)" required minLength={8} />
+              <button type="submit" className="btn gold">Save & Continue</button>
             </form>
           </div>
         </div>

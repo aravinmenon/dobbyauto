@@ -74,6 +74,18 @@ export default function App() {
   const [drop, setDrop] = useState({ lat: 12.4292, lng: 78.2175, address: 'Krishnagiri Road Junction' });
   const [stops, setStops] = useState([]);
   const [noDriverFound, setNoDriverFound] = useState(false);
+  const [loginMode, setLoginMode] = useState('otp'); // password | otp | forgot
+  const [loginUsername, setLoginUsername] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [setupUsername, setSetupUsername] = useState('');
+  const [setupPassword, setSetupPassword] = useState('');
+  const [forgotOtp, setForgotOtp] = useState('');
+  const [forgotNewPassword, setForgotNewPassword] = useState('');
+  const [profileNewPhone, setProfileNewPhone] = useState('');
+  const [profilePhoneOtp, setProfilePhoneOtp] = useState('');
+  const [profileOtpNote, setProfileOtpNote] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
   const [chatMessages, setChatMessages] = useState([]);
   const [chatInput, setChatInput] = useState('');
   const [activePlaceField, setActivePlaceField] = useState('pickup');
@@ -348,6 +360,52 @@ export default function App() {
       setName(res.user.name && res.user.name !== 'User' ? res.user.name : '');
       setEmail(res.user.email || '');
       setEmergencyContact(res.user.emergency_contact || '');
+      setAuthStep(
+        res.needsCredentials || res.user?.needsCredentials
+          ? 'credentials'
+          : res.needsProfile || res.user?.needsProfile
+            ? 'profile'
+            : 'done'
+      );
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function passwordLogin(e) {
+    e.preventDefault();
+    setError('');
+    try {
+      const res = await apiRequest('/auth/password-login', {
+        method: 'POST',
+        body: { username: loginUsername.trim(), password: loginPassword, role: 'customer' },
+      });
+      localStorage.setItem('dobby_cust_token', res.token);
+      if (res.user?.phone) localStorage.setItem('dobby_last_phone', res.user.phone);
+      setToken(res.token);
+      setUser(res.user);
+      setName(res.user.name && res.user.name !== 'User' ? res.user.name : '');
+      setEmail(res.user.email || '');
+      setEmergencyContact(res.user.emergency_contact || '');
+      setAuthStep(res.needsProfile || res.user?.needsProfile ? 'profile' : 'done');
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function saveCredentials(e) {
+    e.preventDefault();
+    setError('');
+    try {
+      const res = await apiRequest('/auth/set-credentials', {
+        method: 'POST',
+        token,
+        body: { username: setupUsername.trim(), password: setupPassword },
+      });
+      localStorage.setItem('dobby_cust_token', res.token);
+      setToken(res.token);
+      setUser(res.user);
+      setSetupPassword('');
       setAuthStep(res.needsProfile || res.user?.needsProfile ? 'profile' : 'done');
     } catch (err) {
       setError(err.message);
@@ -369,7 +427,13 @@ export default function App() {
       setEmail(res.user.email || '');
       setEmergencyContact(res.user.emergency_contact || '');
       setSocialPrompt(null);
-      setAuthStep(res.needsProfile || res.user?.needsProfile ? 'profile' : 'done');
+      setAuthStep(
+        res.needsCredentials || res.user?.needsCredentials
+          ? 'credentials'
+          : res.needsProfile || res.user?.needsProfile
+            ? 'profile'
+            : 'done'
+      );
     } catch (err) {
       setError(err.message);
     }
@@ -848,27 +912,125 @@ export default function App() {
               <p style={{ color: '#6b7280', fontSize: 14, marginTop: 6 }}>{s.welcomeSub}</p>
             </div>
 
-            <div className="tn-card" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px' }}>
-              <span style={{ fontWeight: 800, fontSize: 15 }}>🇮🇳 +91</span>
-              <input
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="98765 43210"
-                style={{ border: 'none', outline: 'none', fontSize: 16, fontWeight: 600, flex: 1, background: 'transparent' }}
-              />
+            <div style={{ display: 'flex', gap: 6, background: '#f3f4f6', padding: 4, borderRadius: 12 }}>
+              <button
+                type="button"
+                onClick={() => { setLoginMode('password'); setError(''); }}
+                style={{ flex: 1, border: 'none', borderRadius: 10, padding: '8px 10px', fontWeight: 800, fontSize: 13, cursor: 'pointer', background: loginMode === 'password' ? '#FFD000' : 'transparent' }}
+              >
+                Username & Password
+              </button>
+              <button
+                type="button"
+                onClick={() => { setLoginMode('otp'); setError(''); }}
+                style={{ flex: 1, border: 'none', borderRadius: 10, padding: '8px 10px', fontWeight: 800, fontSize: 13, cursor: 'pointer', background: loginMode === 'otp' ? '#FFD000' : 'transparent' }}
+              >
+                Mobile OTP
+              </button>
             </div>
 
-            <input
-              className="tn-input"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder={s.emailForOtp}
-            />
+            {loginMode === 'password' ? (
+              <form onSubmit={passwordLogin} style={{ display: 'grid', gap: 10 }}>
+                <input
+                  className="tn-input"
+                  value={loginUsername}
+                  onChange={(e) => setLoginUsername(e.target.value)}
+                  placeholder="Username"
+                  required
+                />
+                <input
+                  className="tn-input"
+                  type="password"
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder="Password (min 8 chars)"
+                  required
+                />
+                <button type="submit" className="tn-btn-gold">
+                  Login <ArrowRight size={18} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setLoginMode('forgot'); setError(''); }}
+                  style={{ border: 'none', background: 'transparent', color: '#b45309', fontWeight: 700, fontSize: 13, cursor: 'pointer', textDecoration: 'underline' }}
+                >
+                  Forgot password?
+                </button>
+              </form>
+            ) : loginMode === 'forgot' ? (
+              <div style={{ display: 'grid', gap: 10 }}>
+                <input
+                  className="tn-input"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="10-digit mobile number"
+                />
+                <button
+                  type="button"
+                  className="tn-btn-outline"
+                  onClick={async () => {
+                    setError('');
+                    try {
+                      const res = await apiRequest('/auth/send-otp', { method: 'POST', body: { phone } });
+                      setOtpBanner(res.demoOtp ? `Reset OTP: ${res.demoOtp}` : 'OTP sent');
+                    } catch (err) {
+                      setError(err.message);
+                    }
+                  }}
+                >
+                  Send Reset OTP
+                </button>
+                {otpBanner && <div style={{ fontSize: 12, fontWeight: 700, color: '#065f46', background: '#ecfdf5', padding: 8, borderRadius: 10 }}>{otpBanner}</div>}
+                <input className="tn-input" value={forgotOtp} onChange={(e) => setForgotOtp(e.target.value)} placeholder="4-digit OTP" />
+                <input className="tn-input" type="password" value={forgotNewPassword} onChange={(e) => setForgotNewPassword(e.target.value)} placeholder="New password (min 8 chars)" />
+                <button
+                  type="button"
+                  className="tn-btn-gold"
+                  onClick={async () => {
+                    setError('');
+                    try {
+                      await apiRequest('/auth/reset-password', {
+                        method: 'POST',
+                        body: { phone, otp: forgotOtp, newPassword: forgotNewPassword, role: 'customer' },
+                      });
+                      setLoginMode('password');
+                      setNotice('Password updated. Sign in with your username and new password.');
+                    } catch (err) {
+                      setError(err.message);
+                    }
+                  }}
+                >
+                  Reset Password
+                </button>
+                <button type="button" onClick={() => setLoginMode('password')} style={{ border: 'none', background: 'transparent', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}>
+                  Back to Username Login
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="tn-card" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 14px' }}>
+                  <span style={{ fontWeight: 800, fontSize: 15 }}>🇮🇳 +91</span>
+                  <input
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="98765 43210"
+                    style={{ border: 'none', outline: 'none', fontSize: 16, fontWeight: 600, flex: 1, background: 'transparent' }}
+                  />
+                </div>
 
-            <button onClick={requestOtp} className="tn-btn-gold">
-              {s.getOtp} <ArrowRight size={18} />
-            </button>
+                <input
+                  className="tn-input"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder={s.emailForOtp}
+                />
+
+                <button onClick={requestOtp} className="tn-btn-gold">
+                  {s.getOtp} <ArrowRight size={18} />
+                </button>
+              </>
+            )}
             <a
               href={whatsappLinkUrl()}
               target="_blank"
@@ -1031,6 +1193,50 @@ export default function App() {
             </div>
           )}
         </div>
+      </div>
+    );
+  }
+
+  // FIRST-TIME CREDENTIALS SETUP
+  if (authStep === 'credentials') {
+    return (
+      <div className="tn-shell" style={{ padding: 20, justifyContent: 'space-between' }}>
+        <TnRideLogo />
+        <form onSubmit={saveCredentials} className="tn-auth-box">
+          <div style={{ textAlign: 'center' }}>
+            <h1 style={{ margin: 0, fontSize: 22, fontWeight: 900 }}>Set username and password</h1>
+            <p style={{ color: '#6b7280', fontSize: 13 }}>Use these to sign in quickly next time.</p>
+          </div>
+          {error && <div style={{ background: '#fee2e2', color: '#991b1b', padding: 10, borderRadius: 12, fontSize: 13 }}>{error}</div>}
+          <label style={{ fontSize: 12, fontWeight: 700 }}>
+            Username
+            <input
+              className="tn-input"
+              style={{ marginTop: 4 }}
+              value={setupUsername}
+              onChange={(e) => setSetupUsername(e.target.value)}
+              placeholder="e.g. aravin_tn"
+              required
+            />
+          </label>
+          <label style={{ fontSize: 12, fontWeight: 700 }}>
+            Password (min 8 characters)
+            <input
+              className="tn-input"
+              style={{ marginTop: 4 }}
+              type="password"
+              value={setupPassword}
+              onChange={(e) => setSetupPassword(e.target.value)}
+              placeholder="At least 8 characters"
+              required
+              minLength={8}
+            />
+          </label>
+          <button type="submit" className="tn-btn-gold">
+            Save & Continue <ArrowRight size={18} />
+          </button>
+        </form>
+        <div />
       </div>
     );
   }
@@ -2117,6 +2323,213 @@ export default function App() {
                 </div>
               ))
             )}
+          </div>
+        ) : navTab === 'profile' ? (
+          /* CUSTOMER PROFILE PAGE */
+          <div style={{ display: 'grid', gap: 12 }}>
+            <div className="tn-card" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div style={{ width: 60, height: 60, borderRadius: '50%', background: '#fef08a', overflow: 'hidden', display: 'grid', placeItems: 'center', fontWeight: 900, fontSize: 22, flexShrink: 0 }}>
+                {user?.avatar_url ? (
+                  <img src={user.avatar_url} alt="Profile" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                ) : (
+                  (user?.name || name || 'U')[0].toUpperCase()
+                )}
+              </div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 900, fontSize: 18 }}>{user?.name || name || 'Rider'}</div>
+                <div style={{ fontSize: 12, color: '#6b7280' }}>
+                  {user?.username ? `@${user.username} • ` : ''}+91 {user?.phone || phone}
+                </div>
+                <label style={{ display: 'inline-block', marginTop: 4, fontSize: 11, fontWeight: 700, color: '#b45309', cursor: 'pointer', textDecoration: 'underline' }}>
+                  Change Photo
+                  <input
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = async () => {
+                        try {
+                          const r = await apiRequest('/auth/avatar', { method: 'PATCH', token, body: { avatarUrl: String(reader.result || '') } });
+                          if (r.user) setUser(r.user);
+                          setNotice('Profile photo updated');
+                        } catch (err) {
+                          setError(err.message);
+                        }
+                      };
+                      reader.readAsDataURL(file);
+                    }}
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="tn-card" style={{ display: 'grid', gap: 10 }}>
+              <div style={{ fontWeight: 800, fontSize: 14 }}>Personal Details</div>
+              <label style={{ fontSize: 12, fontWeight: 700 }}>
+                Full Name
+                <input className="tn-input" style={{ marginTop: 4 }} value={name} onChange={(e) => setName(e.target.value)} />
+              </label>
+              <label style={{ fontSize: 12, fontWeight: 700 }}>
+                Email
+                <input className="tn-input" style={{ marginTop: 4 }} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+              </label>
+              <label style={{ fontSize: 12, fontWeight: 700 }}>
+                Emergency Contact
+                <input className="tn-input" style={{ marginTop: 4 }} value={emergencyContact} onChange={(e) => setEmergencyContact(e.target.value)} placeholder="10-digit mobile" />
+              </label>
+              <button
+                type="button"
+                className="tn-btn-gold"
+                onClick={async () => {
+                  setError('');
+                  try {
+                    const res = await apiRequest('/auth/profile', {
+                      method: 'PATCH',
+                      token,
+                      body: { name: name.trim(), email: email.trim(), emergencyContact: emergencyContact.trim() },
+                    });
+                    if (res.user) setUser(res.user);
+                    setNotice('Profile saved');
+                  } catch (err) {
+                    setError(err.message);
+                  }
+                }}
+              >
+                Save Profile
+              </button>
+            </div>
+
+            <div className="tn-card" style={{ display: 'grid', gap: 8 }}>
+              <div style={{ fontWeight: 800, fontSize: 14 }}>Change Mobile Number (OTP Verified)</div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input className="tn-input" value={profileNewPhone} onChange={(e) => setProfileNewPhone(e.target.value)} placeholder="New 10-digit mobile" style={{ flex: 1 }} />
+                <button
+                  type="button"
+                  className="tn-btn-outline"
+                  style={{ width: 'auto', flexShrink: 0 }}
+                  onClick={async () => {
+                    setError('');
+                    try {
+                      const r = await apiRequest('/auth/send-otp', { method: 'POST', body: { phone: profileNewPhone } });
+                      setProfileOtpNote(r.demoOtp ? `OTP: ${r.demoOtp}` : 'OTP sent');
+                    } catch (err) {
+                      setError(err.message);
+                    }
+                  }}
+                >
+                  Send OTP
+                </button>
+              </div>
+              {profileOtpNote && <div style={{ fontSize: 12, fontWeight: 700, color: '#065f46' }}>{profileOtpNote}</div>}
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input className="tn-input" value={profilePhoneOtp} onChange={(e) => setProfilePhoneOtp(e.target.value)} placeholder="Enter 4-digit OTP" style={{ flex: 1 }} />
+                <button
+                  type="button"
+                  className="tn-btn-gold"
+                  style={{ width: 'auto', flexShrink: 0 }}
+                  onClick={async () => {
+                    setError('');
+                    try {
+                      const r = await apiRequest('/auth/change-phone', { method: 'PATCH', token, body: { phone: profileNewPhone, otp: profilePhoneOtp } });
+                      if (r.token) localStorage.setItem('dobby_cust_token', r.token);
+                      if (r.user) setUser(r.user);
+                      setProfileNewPhone('');
+                      setProfilePhoneOtp('');
+                      setProfileOtpNote('');
+                      setNotice('Mobile number updated');
+                    } catch (err) {
+                      setError(err.message);
+                    }
+                  }}
+                >
+                  Verify & Update
+                </button>
+              </div>
+            </div>
+
+            <div className="tn-card" style={{ display: 'grid', gap: 8 }}>
+              <div style={{ fontWeight: 800, fontSize: 14 }}>Saved Places</div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="button" className="tn-btn-outline" style={{ flex: 1 }} onClick={() => { applySavedPlace('home', 'pickup'); setNavTab('home'); }}>
+                  Use Home
+                </button>
+                <button type="button" className="tn-btn-outline" style={{ flex: 1 }} onClick={() => { applySavedPlace('work', 'drop'); setNavTab('home'); }}>
+                  Use Work
+                </button>
+              </div>
+              {activeTrip && (
+                <a href={`/track/${activeTrip.id}`} target="_blank" rel="noreferrer" className="tn-btn-outline" style={{ textDecoration: 'none' }}>
+                  <Share2 size={16} /> Share My Active Trip
+                </a>
+              )}
+            </div>
+
+            <div className="tn-card" style={{ display: 'grid', gap: 8 }}>
+              <div style={{ fontWeight: 800, fontSize: 14 }}>Recent Rides (Book Again)</div>
+              {history.slice(0, 5).map((t) => (
+                <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '8px 0', borderBottom: '1px solid #f3f4f6' }}>
+                  <div style={{ fontSize: 12, minWidth: 0 }}>
+                    <div style={{ fontWeight: 800 }}>{t.pickup_address} → {t.drop_address}</div>
+                    <div style={{ color: '#6b7280' }}>{t.driver_name || 'Driver'} • ₹{t.final_fare || t.estimated_fare} • {t.status}</div>
+                  </div>
+                  <button
+                    type="button"
+                    className="tn-btn-outline"
+                    style={{ width: 'auto', flexShrink: 0, padding: '6px 10px', fontSize: 11 }}
+                    onClick={() => {
+                      setPickup({ lat: Number(t.pickup_lat), lng: Number(t.pickup_lng), address: t.pickup_address });
+                      setDrop({ lat: Number(t.drop_lat), lng: Number(t.drop_lng), address: t.drop_address });
+                      if (t.vehicle_type) setVehicleType(t.vehicle_type);
+                      setNavTab('home');
+                    }}
+                  >
+                    Book again
+                  </button>
+                </div>
+              ))}
+              {history.length === 0 && <div style={{ fontSize: 12, color: '#6b7280' }}>No rides yet.</div>}
+            </div>
+
+            <div className="tn-card" style={{ display: 'grid', gap: 8 }}>
+              <div style={{ fontWeight: 800, fontSize: 14 }}>Language & Security</div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="button" className="tn-btn-outline" style={{ flex: 1, background: lang === 'en' ? '#FFD000' : '#fff' }} onClick={() => switchLang('en')}>English</button>
+                <button type="button" className="tn-btn-outline" style={{ flex: 1, background: lang === 'ta' ? '#FFD000' : '#fff' }} onClick={() => switchLang('ta')}>தமிழ்</button>
+              </div>
+              {user?.hasPassword ? (
+                <>
+                  <input className="tn-input" type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} placeholder="Current password" />
+                  <input className="tn-input" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="New password (min 8 chars)" />
+                  <button
+                    type="button"
+                    className="tn-btn-outline"
+                    onClick={async () => {
+                      setError('');
+                      try {
+                        await apiRequest('/auth/change-password', { method: 'PATCH', token, body: { currentPassword, newPassword } });
+                        setCurrentPassword('');
+                        setNewPassword('');
+                        setNotice('Password changed');
+                      } catch (err) {
+                        setError(err.message);
+                      }
+                    }}
+                  >
+                    Change Password
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="tn-btn-outline" onClick={() => setAuthStep('credentials')}>
+                  Set Username & Password
+                </button>
+              )}
+              <button onClick={handleLogout} className="tn-btn-outline" style={{ color: '#dc2626', borderColor: '#fecaca' }}>
+                <LogOut size={16} /> Logout
+              </button>
+            </div>
           </div>
         ) : navTab === 'support' ? (
           <div className="tn-card" style={{ display: 'grid', gap: 10 }}>

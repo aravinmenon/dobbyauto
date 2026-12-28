@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
+const rateLimit = require('express-rate-limit');
 const { z } = require('zod');
 const db = require('../config/db');
 const env = require('../config/env');
@@ -163,9 +164,11 @@ function needsProfile(user) {
 }
 
 function publicUser(user) {
+  const hasPassword = Boolean(user.password_hash);
   return {
     id: user.id,
     name: user.name,
+    username: user.username || null,
     phone: user.phone,
     email: user.email,
     role: user.role,
@@ -173,6 +176,8 @@ function publicUser(user) {
     auth_provider: user.auth_provider || 'phone',
     avatar_url: user.avatar_url || null,
     emergency_contact: user.emergency_contact,
+    hasPassword,
+    needsCredentials: !user.username || !hasPassword,
     profile_completed: Boolean(user.profile_completed) || !needsProfile(user),
     home_address: user.home_address || null,
     home_lat: user.home_lat == null ? null : Number(user.home_lat),
@@ -344,7 +349,204 @@ router.post('/social', async (req, res, next) => {
       token,
       user: publicUser(user),
       needsProfile: needsProfile(user),
+      needsCredentials: !user.username || !user.password_hash,
     });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+const passwordLoginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => `${req.ip}:${String(req.body?.username || '').toLowerCase()}`,
+  message: { error: 'Too many failed login attempts. Try again in 15 minutes.' },
+});
+
+const usernameSchema = z
+  .string()
+  .trim()
+  .min(3, 'Username must be at least 3 characters')
+  .max(32, 'Username must be at most 32 characters')
+  .regex(/^[a-zA-Z0-9_.-]+$/, 'Username may only contain letters, numbers, _, ., -');
+
+router.post('/set-credentials', requireAuth, async (req, res, next) => {
+  try {
+    const schema = z.object({
+      username: usernameSchema,
+      password: z.string().min(8, 'Password must be at least 8 characters').max(128),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid username or password' });
+    }
+    const cleanUsername = parsed.data.username.trim();
+    const dup = await db.query('SELECT * FROM users WHERE LOWER(username) = LOWER($1) AND id <> $2', [
+      cleanUsername,
+      req.user.id,
+    ]);
+    if (dup.rows[0]) {
+      return res.status(409).json({ error: 'Username is already taken' });
+    }
+    const hash = await bcrypt.hash(parsed.data.password, 10);
+    const { rows } = await db.query(
+      'UPDATE users SET username = $1, password_hash = $2 WHERE id = $3 RETURNING *',
+      [cleanUsername, hash, req.user.id]
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'User not found' });
+    return res.json({
+      token: signToken(rows[0]),
+      user: publicUser(rows[0]),
+      needsProfile: needsProfile(rows[0]),
+      needsCredentials: false,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/password-login', passwordLoginLimiter, async (req, res, next) => {
+  try {
+    const schema = z.object({
+      username: z.string().trim().min(1),
+      password: z.string().min(1),
+      role: z.enum(['customer', 'driver']).default('customer'),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Username and password are required' });
+    }
+    const { username, password, role } = parsed.data;
+    const { rows } = await db.query('SELECT * FROM users WHERE LOWER(username) = LOWER($1)', [username]);
+    const user = rows[0];
+    if (!user || !user.password_hash || user.role !== role) {
+      return res.status(401).json({ error: 'Invalid username or password' });
+    }
+    if (!user.is_active) {
+      return res.status(403).json({ error: 'Account is deactivated' });
+    }
+    const ok = await bcrypt.compare(password, user.password_hash);
+    if (!ok) {
+      return res.status(401).json({ error: 'Invalid username or password' });
+    }
+    return res.json({
+      token: signToken(user),
+      user: publicUser(user),
+      needsProfile: needsProfile(user),
+      needsCredentials: false,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/reset-password', async (req, res, next) => {
+  try {
+    const schema = z.object({
+      phone: z.string().min(10).max(15),
+      otp: z.string().min(4).max(6),
+      newPassword: z.string().min(8, 'Password must be at least 8 characters').max(128),
+      role: z.enum(['customer', 'driver']).default('customer'),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid reset request' });
+    }
+    const normPhone = normalizePhone(parsed.data.phone);
+    const saved = otpStore.get(normPhone);
+    const hasLiveOtp = Boolean(saved && saved.expiresAt > Date.now());
+    const isRealOtpMatch = hasLiveOtp && saved.otp === String(parsed.data.otp);
+    const isTestFallback = allowTestOtpBypass() && !hasLiveOtp && (parsed.data.otp === '1234' || parsed.data.otp === '123456');
+    if (!isRealOtpMatch && !isTestFallback) {
+      return res.status(401).json({ error: 'Invalid or expired 4-digit OTP' });
+    }
+    if (isRealOtpMatch) otpStore.delete(normPhone);
+
+    const { rows } = await db.query('SELECT * FROM users WHERE phone = $1', [normPhone]);
+    const user = rows[0];
+    if (!user || user.role !== parsed.data.role) {
+      return res.status(404).json({ error: 'Account not found for this mobile number' });
+    }
+    const hash = await bcrypt.hash(parsed.data.newPassword, 10);
+    await db.query('UPDATE users SET password_hash = $1 WHERE id = $2', [hash, user.id]);
+    return res.json({ ok: true, message: 'Password updated. You can now log in with your username and password.' });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.patch('/change-password', requireAuth, async (req, res, next) => {
+  try {
+    const schema = z.object({
+      currentPassword: z.string().min(1),
+      newPassword: z.string().min(8, 'Password must be at least 8 characters').max(128),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid password' });
+    }
+    const { rows } = await db.query('SELECT * FROM users WHERE id = $1', [req.user.id]);
+    const user = rows[0];
+    if (!user || !user.password_hash) {
+      return res.status(400).json({ error: 'Set a username and password first' });
+    }
+    const ok = await bcrypt.compare(parsed.data.currentPassword, user.password_hash);
+    if (!ok) return res.status(401).json({ error: 'Current password is incorrect' });
+    const hash = await bcrypt.hash(parsed.data.newPassword, 10);
+    await db.query('UPDATE users SET password_hash = $1 WHERE id = $2', [hash, user.id]);
+    return res.json({ ok: true });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.patch('/change-phone', requireAuth, async (req, res, next) => {
+  try {
+    const schema = z.object({
+      phone: z.string().min(10).max(15),
+      otp: z.string().min(4).max(6),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Valid mobile number and OTP are required' });
+    const normPhone = normalizePhone(parsed.data.phone);
+    if (normPhone.length !== 10) return res.status(400).json({ error: 'Enter a valid 10-digit mobile number' });
+
+    const saved = otpStore.get(normPhone);
+    const hasLiveOtp = Boolean(saved && saved.expiresAt > Date.now());
+    const isRealOtpMatch = hasLiveOtp && saved.otp === String(parsed.data.otp);
+    const isTestFallback = allowTestOtpBypass() && !hasLiveOtp && (parsed.data.otp === '1234' || parsed.data.otp === '123456');
+    if (!isRealOtpMatch && !isTestFallback) {
+      return res.status(401).json({ error: 'Invalid or expired 4-digit OTP' });
+    }
+    if (isRealOtpMatch) otpStore.delete(normPhone);
+
+    const taken = await db.query('SELECT id FROM users WHERE phone = $1 AND id <> $2 LIMIT 1', [normPhone, req.user.id]);
+    if (taken.rows[0]) {
+      return res.status(409).json({ error: 'This mobile number is already used by another account' });
+    }
+    const { rows } = await db.query('UPDATE users SET phone = $1 WHERE id = $2 RETURNING *', [normPhone, req.user.id]);
+    if (!rows[0]) return res.status(404).json({ error: 'User not found' });
+    return res.json({ token: signToken(rows[0]), user: publicUser(rows[0]) });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.patch('/avatar', requireAuth, async (req, res, next) => {
+  try {
+    const avatarUrl = String(req.body?.avatarUrl || '').trim();
+    if (!avatarUrl || avatarUrl.length > 200000) {
+      return res.status(400).json({ error: 'Invalid photo data' });
+    }
+    const { rows } = await db.query('UPDATE users SET avatar_url = $1 WHERE id = $2 RETURNING *', [
+      avatarUrl,
+      req.user.id,
+    ]);
+    if (!rows[0]) return res.status(404).json({ error: 'User not found' });
+    return res.json({ user: publicUser(rows[0]) });
   } catch (err) {
     return next(err);
   }
@@ -405,6 +607,7 @@ router.post('/login', async (req, res, next) => {
       token,
       user: publicUser(user),
       needsProfile: needsProfile(user),
+      needsCredentials: !user.username || !user.password_hash,
     });
   } catch (err) {
     return next(err);
@@ -492,7 +695,11 @@ router.get('/me', requireAuth, async (req, res, next) => {
       [req.user.id]
     );
     if (!rows[0]) return res.status(404).json({ error: 'User not found' });
-    return res.json({ user: publicUser(rows[0]), needsProfile: needsProfile(rows[0]) });
+    return res.json({
+      user: publicUser(rows[0]),
+      needsProfile: needsProfile(rows[0]),
+      needsCredentials: !rows[0].username || !rows[0].password_hash,
+    });
   } catch (err) {
     return next(err);
   }
