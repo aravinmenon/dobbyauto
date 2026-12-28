@@ -16,6 +16,7 @@ const {
   publicNotifyResult,
 } = require('../services/notifyService');
 const { snapshotForTrip, stopDemoTracking } = require('../services/liveTracking');
+const { dispatchRound, closeDispatch } = require('../services/dispatchService');
 const { assertLocalAreaTrip } = require('../services/placesService');
 const { loadTripInvoice, sendTripInvoice } = require('../services/invoiceService');
 const {
@@ -260,65 +261,10 @@ router.post('/', requireAuth, requireRole('customer'), async (req, res, next) =>
       providerRef: d.paymentMethod === 'online' ? `demo-online-${trip.id.slice(0, 8)}` : null,
     });
 
-    // Find nearby drivers in Redis (within 5 km)
-    const nearby = await redisSvc.findNearbyDrivers(d.pickupLat, d.pickupLng, 5, d.vehicleType, 10);
-    const io = getIO();
-
-    const driverAlertText = rideRequestText(trip);
-    const driverNotifyResults = [];
-
-    if (nearby.length > 0) {
-      const driverIds = nearby.map((n) => n.driverId);
-      const driversRes = await db.query(
-        'SELECT id, phone, fcm_token FROM users WHERE id = ANY($1::uuid[])',
-        [driverIds]
-      );
-      for (const drv of nearby) {
-        const userRes = await db.query('SELECT * FROM users WHERE id = $1', [drv.driverId]);
-        const profileRes = await db.query('SELECT * FROM drivers WHERE user_id = $1', [drv.driverId]);
-        drv.name = userRes.rows[0]?.name || 'Driver';
-        drv.phone = userRes.rows[0]?.phone || null;
-        drv.vehicleNumber = profileRes.rows[0]?.vehicle_number || null;
-      }
-
-      for (const drv of nearby) {
-        io?.to(`driver:${drv.driverId}`).emit('trip:new_request', {
-          tripId: trip.id,
-          pickupAddress: trip.pickup_address,
-          dropAddress: trip.drop_address,
-          pickupLat: trip.pickup_lat,
-          pickupLng: trip.pickup_lng,
-          estimatedKm: trip.estimated_km,
-          estimatedFare: trip.estimated_fare,
-          distanceToPickupKm: drv.distanceKm,
-          paymentMethod: trip.payment_method,
-          pickupNote: trip.pickup_note,
-          riderName: trip.rider_name,
-          riderPhone: trip.rider_phone,
-          passengerCount: trip.passenger_count,
-          goodsDetails: trip.goods_details,
-          scheduledAt: trip.scheduled_at,
-        });
-      }
-
-      for (const row of driversRes.rows) {
-        if (row.fcm_token) {
-          sendPushNotification(
-            row.fcm_token,
-            'New Auto Ride Request',
-            `${trip.pickup_address} -> ${trip.drop_address} (Rs.${trip.estimated_fare})`,
-            { tripId: trip.id }
-          );
-        }
-        if (row.phone) {
-          const sent = await notifyPhone(row.phone, driverAlertText);
-          driverNotifyResults.push({
-            driverId: row.id,
-            ...publicNotifyResult(sent, { includeLinks: false }),
-          });
-        }
-      }
-    }
+    // Auto-dispatch round 0 (5 km) and schedule expansion (10 km -> 15 km)
+    const dispatch = await dispatchRound(trip, 0);
+    const nearby = dispatch.notifiedDrivers;
+    const driverNotifyResults = dispatch.driverAlerts;
 
     const customerRes = await db.query('SELECT id, name, phone, email FROM users WHERE id = $1', [req.user.id]);
     const customerPhone = customerRes.rows[0]?.phone || req.user.phone || d.riderPhone;
@@ -431,6 +377,7 @@ router.post('/:id/cancel', requireAuth, async (req, res, next) => {
        WHERE id = $3 RETURNING *`,
       [req.user.role, reason, trip.id]
     );
+    await closeDispatch(trip.id, 'cancelled', trip.dispatch_notified);
 
     if (trip.driver_id) {
       await redisSvc.setDriverActiveTrip(trip.driver_id, null);
@@ -453,6 +400,30 @@ router.post('/:id/cancel', requireAuth, async (req, res, next) => {
     return res.json({
       trip: sanitizeTrip(updated.rows[0], { role: req.user.role }),
       message: t(req.user.language, 'trip_cancelled'),
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// Retry auto-dispatch when no driver was found
+router.post('/:id/retry-dispatch', requireAuth, requireRole('customer'), async (req, res, next) => {
+  try {
+    const { rows } = await db.query('SELECT * FROM trips WHERE id = $1 AND customer_id = $2', [
+      req.params.id,
+      req.user.id,
+    ]);
+    const trip = rows[0];
+    if (!trip) return res.status(404).json({ error: 'Trip not found' });
+    if (trip.status !== 'requested' || trip.driver_id) {
+      return res.status(400).json({ error: 'Trip is already assigned or closed' });
+    }
+    trip.dispatch_notified = [];
+    const dispatch = await dispatchRound(trip, 0);
+    return res.json({
+      ok: true,
+      nearbyDriversNotified: dispatch.notifiedDrivers.length,
+      notifiedDrivers: dispatch.notifiedDrivers,
     });
   } catch (err) {
     return next(err);

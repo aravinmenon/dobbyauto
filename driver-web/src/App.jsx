@@ -1,9 +1,32 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
+import { PushNotifications } from '@capacitor/push-notifications';
 import { apiRequest, SOCKET_URL, apkDownloadUrl, setupSocialUrl, adsWatchUrl, whatsappLinkUrl, emailSetupUrl } from './api';
 import { STRINGS } from './i18n';
 import { SocialLinks } from './components/SocialLinks';
 import { BusinessAds } from './components/BusinessAds';
+
+function playAlertBeep(ctx) {
+  if (!ctx) return;
+  try {
+    if (ctx.state === 'suspended') ctx.resume();
+    const now = ctx.currentTime;
+    [880, 1174].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now + i * 0.18);
+      gain.gain.setValueAtTime(0.35, now + i * 0.18);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + i * 0.18 + 0.16);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + i * 0.18);
+      osc.stop(now + i * 0.18 + 0.17);
+    });
+  } catch {
+    // Ignore audio errors when blocked by browser policy
+  }
+}
 
 function LiveMap({ trip }) {
   if (!trip) return null;
@@ -59,6 +82,37 @@ export default function App() {
   const [demandData, setDemandData] = useState(null);
   const [chatMessages, setChatMessages] = useState([]);
   const [chatInput, setChatInput] = useState('');
+  const audioCtxRef = useRef(null);
+  const alertLoopRef = useRef(null);
+
+  const unlockAlertAudio = useCallback(() => {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!audioCtxRef.current) audioCtxRef.current = new AudioCtx();
+      if (audioCtxRef.current.state === 'suspended') audioCtxRef.current.resume();
+    } catch {
+      // Ignore audio unlock errors
+    }
+  }, []);
+
+  const stopAlertLoop = useCallback(() => {
+    if (alertLoopRef.current) {
+      clearInterval(alertLoopRef.current);
+      alertLoopRef.current = null;
+    }
+    if (navigator.vibrate) navigator.vibrate(0);
+  }, []);
+
+  const startAlertLoop = useCallback(() => {
+    stopAlertLoop();
+    const trigger = () => {
+      playAlertBeep(audioCtxRef.current);
+      if (navigator.vibrate) navigator.vibrate([500, 300, 500]);
+    };
+    trigger();
+    alertLoopRef.current = setInterval(trigger, 1400);
+  }, [stopAlertLoop]);
   const [customerRating, setCustomerRating] = useState(5);
   const s = STRINGS[lang] || STRINGS.en;
   const expiringDocs = documents.filter((d) => {
@@ -110,7 +164,7 @@ export default function App() {
       setEarningsData(earn);
       if (!incoming && open.trips?.[0] && !active.trip) {
         setIncoming(open.trips[0]);
-        setCountdown(30);
+        setCountdown(15);
       }
       if (active.trip?.id) {
         const [track, msgs] = await Promise.all([
@@ -158,9 +212,13 @@ export default function App() {
         goods_details: payload.goodsDetails,
         scheduled_at: payload.scheduledAt,
       });
-      setCountdown(30);
+      setCountdown(Number(payload.expiresInSec || 15));
       setNote('New booking alert received!');
       setTab('requests');
+    });
+    socket.on('trip:request_closed', (payload) => {
+      setIncoming((curr) => (curr && curr.id === payload?.tripId ? null : curr));
+      stopAlertLoop();
     });
     socket.on('trip:driver_location', (loc) => {
       setDriverLocation({ lat: Number(loc.lat), lng: Number(loc.lng) });
@@ -173,12 +231,64 @@ export default function App() {
   }, [token, refresh]);
 
   useEffect(() => {
-    if (!incoming || activeTrip) return undefined;
+    if (!incoming || activeTrip) {
+      stopAlertLoop();
+      return undefined;
+    }
+    startAlertLoop();
     const t = setInterval(() => {
-      setCountdown((c) => (c > 0 ? c - 1 : 0));
+      setCountdown((c) => {
+        if (c <= 1) {
+          stopAlertLoop();
+          setIncoming(null);
+          return 0;
+        }
+        return c - 1;
+      });
     }, 1000);
-    return () => clearInterval(t);
-  }, [incoming, activeTrip]);
+    return () => {
+      clearInterval(t);
+      stopAlertLoop();
+    };
+  }, [incoming, activeTrip, startAlertLoop, stopAlertLoop]);
+
+  useEffect(() => {
+    if (!token || !window.Capacitor?.isNativePlatform?.()) return undefined;
+    let cancelled = false;
+    (async () => {
+      try {
+        const perm = await PushNotifications.requestPermissions();
+        if (perm.receive !== 'granted' || cancelled) return;
+        await PushNotifications.createChannel?.({
+          id: 'ride_requests',
+          name: 'New Ride Requests',
+          description: 'High priority ride alerts',
+          importance: 5,
+          sound: 'ride_alert',
+          vibration: true,
+        });
+        await PushNotifications.register();
+        PushNotifications.addListener('registration', async (tok) => {
+          if (tok?.value) {
+            await apiRequest('/auth/fcm-token', {
+              method: 'PATCH',
+              token,
+              body: { fcmToken: tok.value },
+            }).catch(() => {});
+          }
+        });
+        PushNotifications.addListener('pushNotificationActionPerformed', () => {
+          refresh();
+          setTab('requests');
+        });
+      } catch {
+        // Ignore when running on web without native push
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [token, refresh]);
 
   async function sendOtp() {
     setError('');
@@ -299,6 +409,7 @@ export default function App() {
 
   async function toggleOnline() {
     setError('');
+    unlockAlertAudio();
     try {
       const res = await apiRequest('/driver/status', {
         method: 'PATCH',
@@ -315,6 +426,7 @@ export default function App() {
 
   async function acceptTrip(id) {
     setError('');
+    stopAlertLoop();
     try {
       const res = await apiRequest(`/driver/trips/${id}/accept`, { method: 'POST', token });
       setActiveTrip(res.trip);
@@ -328,6 +440,7 @@ export default function App() {
 
   async function rejectTrip(id) {
     setError('');
+    stopAlertLoop();
     try {
       await apiRequest(`/driver/trips/${id}/reject`, { method: 'POST', token });
       setIncoming(null);
@@ -916,6 +1029,48 @@ export default function App() {
           </div>
         )}
       </div>
+
+      {/* Full-screen incoming ride alert overlay */}
+      {incoming && !activeTrip && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 2000,
+            background: 'rgba(17, 24, 39, 0.94)',
+            display: 'grid',
+            placeItems: 'center',
+            padding: 16,
+          }}
+        >
+          <div className="card" style={{ width: '100%', maxWidth: 420, border: '3px solid #FFD000', display: 'grid', gap: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ background: '#FFD000', color: '#171717', padding: '5px 12px', borderRadius: 999, fontSize: 12, fontWeight: 900 }}>
+                NEW RIDE REQUEST
+              </span>
+              <span style={{ fontWeight: 900, fontSize: 16, color: countdown < 6 ? '#dc2626' : '#171717' }}>
+                {countdown}s
+              </span>
+            </div>
+            <div style={{ fontWeight: 900, fontSize: 28 }}>
+              ₹{incoming.estimated_fare}{' '}
+              <span style={{ fontSize: 13, color: '#6b7280' }}>
+                • {incoming.estimated_km || '2.0'} km ({incoming.payment_method?.toUpperCase()})
+              </span>
+            </div>
+            <div style={{ fontSize: 14 }}><b>Pickup:</b> {incoming.pickup_address}</div>
+            <div style={{ fontSize: 14 }}><b>Drop:</b> {incoming.drop_address}</div>
+            <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
+              <button className="btn gold" style={{ flex: 2, padding: '14px 16px', fontSize: 16 }} onClick={() => acceptTrip(incoming.id)}>
+                {s.accept}
+              </button>
+              <button className="btn danger" style={{ flex: 1, padding: '14px 12px', fontSize: 15 }} onClick={() => rejectTrip(incoming.id)}>
+                {s.reject}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Bottom Navigation (5 Tabs) */}
       <nav className="bottom-nav">

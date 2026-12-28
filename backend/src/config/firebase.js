@@ -21,13 +21,24 @@ function initFirebase() {
 
 initFirebase();
 
-async function sendPushNotification(fcmToken, title, body, data = {}) {
+async function sendPushNotification(fcmToken, title, body, data = {}, options = {}) {
   if (!initialized || !fcmToken) return false;
   try {
+    const channelId = options.channelId || 'ride_requests';
+    const sound = options.sound || 'ride_alert';
     await admin.messaging().send({
       token: fcmToken,
       notification: { title, body },
       data: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v)])),
+      android: {
+        priority: 'high',
+        notification: {
+          channelId,
+          sound,
+          defaultVibrateTimings: false,
+          vibrateTimingsMillis: [0, 500, 300, 500],
+        },
+      },
     });
     return true;
   } catch (err) {

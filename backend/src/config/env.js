@@ -27,6 +27,12 @@ const env = {
   firebaseServiceAccountPath: process.env.FIREBASE_SERVICE_ACCOUNT_PATH || '',
   osrmBaseUrl: process.env.OSRM_BASE_URL || 'https://router.project-osrm.org',
   uploadDir: process.env.UPLOAD_DIR || './uploads',
+  dispatchRadiiKm: String(process.env.DISPATCH_RADII_KM || '5,10,15')
+    .split(',')
+    .map((n) => Number(n.trim()))
+    .filter((n) => Number.isFinite(n) && n > 0),
+  dispatchRoundSeconds: Math.max(1, Number(process.env.DISPATCH_ROUND_SECONDS || 15)),
+  driverLocationMaxAgeSeconds: Math.max(10, Number(process.env.DRIVER_LOCATION_MAX_AGE_SECONDS || 180)),
 };
 
 if (env.nodeEnv === 'production' && env.jwtSecret.length < 32) {

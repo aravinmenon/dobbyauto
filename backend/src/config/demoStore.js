@@ -1099,6 +1099,26 @@ async function demoQuery(text, params = []) {
     t.stops = typeof params[0] === 'string' ? JSON.parse(params[0]) : (params[0] || []);
     return { rows: [t] };
   }
+  if (sql.startsWith('UPDATE trips SET dispatch_round = $1, dispatch_next_at = $2, dispatch_notified = $3 WHERE id = $4')) {
+    const t = state.trips.find((x) => x.id === params[3]);
+    if (!t) return { rows: [] };
+    t.dispatch_round = Number(params[0] || 0);
+    t.dispatch_next_at = params[1] ? new Date(params[1]).toISOString() : null;
+    t.dispatch_notified = typeof params[2] === 'string' ? JSON.parse(params[2]) : (params[2] || []);
+    return { rows: [t] };
+  }
+  if (sql.startsWith("SELECT * FROM trips WHERE status = 'requested' AND driver_id IS NULL AND dispatch_next_at IS NOT NULL")) {
+    const now = Date.now();
+    return {
+      rows: state.trips.filter(
+        (t) =>
+          t.status === 'requested' &&
+          !t.driver_id &&
+          t.dispatch_next_at &&
+          new Date(t.dispatch_next_at).getTime() <= now
+      ),
+    };
+  }
   if (sql.startsWith('INSERT INTO trip_messages (trip_id, sender_id, sender_role, sender_name, text)')) {
     if (!state.trip_messages) state.trip_messages = [];
     const msg = {

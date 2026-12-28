@@ -73,6 +73,7 @@ export default function App() {
   const [pickup, setPickup] = useState({ lat: 12.4231, lng: 78.2169, address: 'Kaveripattinam Bus Stand' });
   const [drop, setDrop] = useState({ lat: 12.4292, lng: 78.2175, address: 'Krishnagiri Road Junction' });
   const [stops, setStops] = useState([]);
+  const [noDriverFound, setNoDriverFound] = useState(false);
   const [chatMessages, setChatMessages] = useState([]);
   const [chatInput, setChatInput] = useState('');
   const [activePlaceField, setActivePlaceField] = useState('pickup');
@@ -136,7 +137,7 @@ export default function App() {
     setLang(next);
     localStorage.setItem('dobby_lang', next);
     if (token) {
-      await apiRequest('/auth/language', { method: 'PATCH', token, body: { language: next } }).catch(() => {});
+      await apiRequest('/auth/language', { method: 'PATCH', token, body: { language: next } }).catch(() => { });
     }
   };
 
@@ -183,13 +184,13 @@ export default function App() {
   useEffect(() => {
     apiRequest('/landmarks')
       .then((res) => setLandmarks(res.landmarks || []))
-      .catch(() => {});
+      .catch(() => { });
     apiRequest('/public/home-data')
       .then((res) => setHomeData(res))
-      .catch(() => {});
+      .catch(() => { });
     apiRequest('/auth/social-config')
       .then((res) => setSocialConfig(res))
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   useEffect(() => {
@@ -235,6 +236,7 @@ export default function App() {
     refreshAll();
     const socket = io(SOCKET_URL, { auth: { token } });
     socket.on('trip:status_changed', (payload) => {
+      setNoDriverFound(false);
       if (payload.status === 'completed') {
         const current = activeTripRef.current;
         setCompletedTrip({
@@ -253,6 +255,12 @@ export default function App() {
     });
     socket.on('trip:driver_location', (loc) => {
       setDriverLocation({ lat: Number(loc.lat), lng: Number(loc.lng) });
+    });
+    socket.on('trip:no_driver', (payload) => {
+      if (!activeTripRef.current || activeTripRef.current.id === payload?.tripId) {
+        setNoDriverFound(true);
+        setDriverNotifyNote(payload?.message || 'No drivers found nearby. Tap Retry to search again.');
+      }
     });
     const timer = setInterval(refreshAll, 5000);
     return () => {
@@ -276,7 +284,7 @@ export default function App() {
     });
     apiRequest(`/trips/${activeTrip.id}/messages`, { token })
       .then((res) => setChatMessages(res.messages || []))
-      .catch(() => {});
+      .catch(() => { });
     const poll = async () => {
       try {
         const track = await apiRequest(`/trips/${activeTrip.id}/track`, { token });
@@ -770,7 +778,7 @@ export default function App() {
         method: 'POST',
         token,
         body: { stars: ratingStars, comment: tipAmount ? `Tip ₹${tipAmount}` : '' },
-      }).catch(() => {});
+      }).catch(() => { });
     }
     setCompletedTrip(null);
     setTipAmount(0);
@@ -1229,7 +1237,7 @@ export default function App() {
           <button
             onClick={() => {
               setShowNotifications((p) => !p);
-              apiRequest('/auth/notifications/read', { method: 'POST', token }).catch(() => {});
+              apiRequest('/auth/notifications/read', { method: 'POST', token }).catch(() => { });
               setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
             }}
             title="Notifications"
@@ -1303,10 +1311,32 @@ export default function App() {
                   <VehicleIllustration type={activeTrip.vehicle_type} size={58} />
                 </div>
                 <div>
-                  <h2 style={{ margin: 0, fontSize: 22, fontWeight: 900 }}>{s.findingTitle}</h2>
-                  <p style={{ margin: '4px 0 0', color: '#6b7280', fontSize: 12 }}>{s.findingSub}</p>
+                  <h2 style={{ margin: 0, fontSize: 22, fontWeight: 900 }}>
+                    {noDriverFound ? 'No driver found nearby' : s.findingTitle}
+                  </h2>
+                  <p style={{ margin: '4px 0 0', color: '#6b7280', fontSize: 12 }}>
+                    {noDriverFound ? 'All nearby drivers are busy right now.' : s.findingSub}
+                  </p>
                   {driverNotifyNote && (
-                    <p style={{ margin: '8px 0 0', color: '#166534', fontSize: 12, fontWeight: 700 }}>{driverNotifyNote}</p>
+                    <p style={{ margin: '8px 0 0', color: noDriverFound ? '#b45309' : '#166534', fontSize: 12, fontWeight: 700 }}>{driverNotifyNote}</p>
+                  )}
+                  {noDriverFound && (
+                    <button
+                      type="button"
+                      className="tn-btn-gold"
+                      style={{ marginTop: 10 }}
+                      onClick={async () => {
+                        try {
+                          setNoDriverFound(false);
+                          setDriverNotifyNote(s.findingSub);
+                          await apiRequest(`/trips/${activeTrip.id}/retry-dispatch`, { method: 'POST', token });
+                        } catch (err) {
+                          setError(err.message);
+                        }
+                      }}
+                    >
+                      Retry Search
+                    </button>
                   )}
                   {notifiedDrivers.length > 0 && (
                     <div style={{ display: 'grid', gap: 6, textAlign: 'left' }}>
@@ -1467,7 +1497,7 @@ export default function App() {
                         try {
                           const r = await apiRequest(`/trips/${activeTrip.id}/messages`, { method: 'POST', token, body: { text: quick } });
                           if (r.message) setChatMessages((prev) => (prev.some((m) => m.id === r.message.id) ? prev : [...prev, r.message]));
-                        } catch {}
+                        } catch { }
                       }}
                       style={{ fontSize: 11, fontWeight: 700, padding: '4px 10px', borderRadius: 999, border: '1px solid #fde68a', background: '#fffbeb', cursor: 'pointer' }}
                     >
@@ -1509,543 +1539,543 @@ export default function App() {
           </div>
         ) : navTab === 'home' ? (
           <>
-          {activeTrip && (
-            <button
-              type="button"
-              className="tn-card"
-              onClick={() => setNavTab('trips')}
-              style={{ textAlign: 'left', cursor: 'pointer', border: '1.5px solid #f59e0b', background: '#fffbeb' }}
-            >
-              <div style={{ fontWeight: 900 }}>Active ride • {String(activeTrip.status || '').toUpperCase()}</div>
-              <div style={{ fontSize: 12, color: '#6b7280', marginTop: 4 }}>
-                {activeTrip.pickup_address} → {activeTrip.drop_address}
-              </div>
-              <div style={{ fontSize: 12, fontWeight: 800, marginTop: 6 }}>Open live ride</div>
-            </button>
-          )}
-          {bookingStep === 'review' && estimate ? (
-            /* VEHICLE FARE REVIEW (Pages 7 & 9) */
-            <div style={{ display: 'grid', gap: 12 }}>
-              <button onClick={() => setBookingStep('home')} style={{ border: 'none', background: 'transparent', textAlign: 'left', fontWeight: 700, cursor: 'pointer', color: '#4b5563' }}>
-                ← Back
-              </button>
-              <h2 style={{ margin: 0, fontSize: 22, fontWeight: 900 }}>
-                Book {VEHICLES.find((v) => v.id === vehicleType)?.label}
-              </h2>
-
-              <div className="tn-card" style={{ display: 'grid', gap: 8 }}>
-                <div style={{ fontSize: 12, color: '#16a34a', fontWeight: 700 }}>● {pickup.address}</div>
-                <div style={{ fontSize: 12, color: '#dc2626', fontWeight: 700 }}>● {drop.address}</div>
-                {pickupNote && <div style={{ fontSize: 12, color: '#6b7280' }}>{pickupNote}</div>}
-                <div style={{ fontSize: 12, color: '#6b7280' }}>
-                  {tripType === 'outstation' ? s.outstationTrip : s.localTrip} • {passengerCount} {s.passengers}
-                  {bookFor === 'someone' ? ` • ${riderName} ${riderPhone}` : ''}
-                  {rideWhen === 'later' && scheduledAt ? ` • ${new Date(scheduledAt).toLocaleString()}` : ''}
+            {activeTrip && (
+              <button
+                type="button"
+                className="tn-card"
+                onClick={() => setNavTab('trips')}
+                style={{ textAlign: 'left', cursor: 'pointer', border: '1.5px solid #f59e0b', background: '#fffbeb' }}
+              >
+                <div style={{ fontWeight: 900 }}>Active ride • {String(activeTrip.status || '').toUpperCase()}</div>
+                <div style={{ fontSize: 12, color: '#6b7280', marginTop: 4 }}>
+                  {activeTrip.pickup_address} → {activeTrip.drop_address}
                 </div>
-              </div>
+                <div style={{ fontSize: 12, fontWeight: 800, marginTop: 6 }}>Open live ride</div>
+              </button>
+            )}
+            {bookingStep === 'review' && estimate ? (
+              /* VEHICLE FARE REVIEW (Pages 7 & 9) */
+              <div style={{ display: 'grid', gap: 12 }}>
+                <button onClick={() => setBookingStep('home')} style={{ border: 'none', background: 'transparent', textAlign: 'left', fontWeight: 700, cursor: 'pointer', color: '#4b5563' }}>
+                  ← Back
+                </button>
+                <h2 style={{ margin: 0, fontSize: 22, fontWeight: 900 }}>
+                  Book {VEHICLES.find((v) => v.id === vehicleType)?.label}
+                </h2>
 
-              <div className="tn-card" style={{ display: 'grid', gap: 12 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <VehicleIllustration type={vehicleType} size={120} />
-                  <div style={{ textAlign: 'right' }}>
-                    <span style={{ background: '#fef3c7', padding: '3px 8px', borderRadius: 999, fontSize: 11, fontWeight: 700 }}>
-                      {VEHICLES.find((v) => v.id === vehicleType)?.label}
-                    </span>
-                    <div style={{ fontSize: 30, fontWeight: 900 }}>₹{estimate.estimatedFare}</div>
-                    <div style={{ fontSize: 11, color: '#6b7280' }}>Estimated Fare</div>
+                <div className="tn-card" style={{ display: 'grid', gap: 8 }}>
+                  <div style={{ fontSize: 12, color: '#16a34a', fontWeight: 700 }}>● {pickup.address}</div>
+                  <div style={{ fontSize: 12, color: '#dc2626', fontWeight: 700 }}>● {drop.address}</div>
+                  {pickupNote && <div style={{ fontSize: 12, color: '#6b7280' }}>{pickupNote}</div>}
+                  <div style={{ fontSize: 12, color: '#6b7280' }}>
+                    {tripType === 'outstation' ? s.outstationTrip : s.localTrip} • {passengerCount} {s.passengers}
+                    {bookFor === 'someone' ? ` • ${riderName} ${riderPhone}` : ''}
+                    {rideWhen === 'later' && scheduledAt ? ` • ${new Date(scheduledAt).toLocaleString()}` : ''}
                   </div>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-around', borderTop: '1px solid #f3f4f6', paddingTop: 10, fontSize: 12 }}>
-                  <div><b>{estimate.distanceKm} km</b><div style={{ color: '#6b7280' }}>Distance</div></div>
-                  <div><b>{estimate.durationMin} mins</b><div style={{ color: '#6b7280' }}>Est. Time</div></div>
-                  <div><b>{VEHICLES.find((v) => v.id === vehicleType)?.capacity}</b><div style={{ color: '#6b7280' }}>Capacity</div></div>
-                </div>
-                <div style={{ fontSize: 12, color: '#6b7280' }}>
-                  {s.fareBase} ₹{estimate.baseFare} for {estimate.baseKm} km
-                  {estimate.extraKm > 0 ? ` + ${estimate.extraKm} km × ₹${estimate.perKmRate}` : ''}
-                  {estimate.isNight ? ` × ${estimate.nightMultiplier} night` : ''}
-                </div>
-              </div>
 
-              <div className="tn-card" style={{ display: 'grid', gap: 8 }}>
-                <div style={{ fontWeight: 800, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Tag size={15} color="#eab308" /> Apply Promo Coupon
+                <div className="tn-card" style={{ display: 'grid', gap: 12 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <VehicleIllustration type={vehicleType} size={120} />
+                    <div style={{ textAlign: 'right' }}>
+                      <span style={{ background: '#fef3c7', padding: '3px 8px', borderRadius: 999, fontSize: 11, fontWeight: 700 }}>
+                        {VEHICLES.find((v) => v.id === vehicleType)?.label}
+                      </span>
+                      <div style={{ fontSize: 30, fontWeight: 900 }}>₹{estimate.estimatedFare}</div>
+                      <div style={{ fontSize: 11, color: '#6b7280' }}>Estimated Fare</div>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-around', borderTop: '1px solid #f3f4f6', paddingTop: 10, fontSize: 12 }}>
+                    <div><b>{estimate.distanceKm} km</b><div style={{ color: '#6b7280' }}>Distance</div></div>
+                    <div><b>{estimate.durationMin} mins</b><div style={{ color: '#6b7280' }}>Est. Time</div></div>
+                    <div><b>{VEHICLES.find((v) => v.id === vehicleType)?.capacity}</b><div style={{ color: '#6b7280' }}>Capacity</div></div>
+                  </div>
+                  <div style={{ fontSize: 12, color: '#6b7280' }}>
+                    {s.fareBase} ₹{estimate.baseFare} for {estimate.baseKm} km
+                    {estimate.extraKm > 0 ? ` + ${estimate.extraKm} km × ₹${estimate.perKmRate}` : ''}
+                    {estimate.isNight ? ` × ${estimate.nightMultiplier} night` : ''}
+                  </div>
                 </div>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <input
-                    className="tn-input"
-                    value={couponCode}
-                    onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-                    placeholder="Enter code (e.g. TNRIDE50)"
-                    style={{ flex: 1, minWidth: 0 }}
-                  />
-                  <button type="button" onClick={applyCouponCode} className="tn-btn-outline" style={{ width: 'auto', flexShrink: 0, padding: '8px 16px' }}>
-                    Apply
-                  </button>
+
+                <div className="tn-card" style={{ display: 'grid', gap: 8 }}>
+                  <div style={{ fontWeight: 800, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Tag size={15} color="#eab308" /> Apply Promo Coupon
+                  </div>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <input
+                      className="tn-input"
+                      value={couponCode}
+                      onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                      placeholder="Enter code (e.g. TNRIDE50)"
+                      style={{ flex: 1, minWidth: 0 }}
+                    />
+                    <button type="button" onClick={applyCouponCode} className="tn-btn-outline" style={{ width: 'auto', flexShrink: 0, padding: '8px 16px' }}>
+                      Apply
+                    </button>
+                  </div>
+                  {homeData.coupons?.length > 0 && (
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      {homeData.coupons.map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => setCouponCode(c.code)}
+                          style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 999, border: '1px dashed #f59e0b', background: '#fffbeb', cursor: 'pointer' }}
+                        >
+                          {c.code}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {appliedCoupon && (
+                    <div style={{ fontSize: 12, color: '#166534', fontWeight: 700, background: '#dcfce7', padding: '6px 10px', borderRadius: 8 }}>
+                      ✓ {appliedCoupon.code} applied: -₹{appliedCoupon.discountAmount} (Payable: ₹{appliedCoupon.finalFare})
+                    </div>
+                  )}
                 </div>
-                {homeData.coupons?.length > 0 && (
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {homeData.coupons.map((c) => (
+
+                <div className="tn-card" style={{ display: 'grid', gap: 8 }}>
+                  <div style={{ fontWeight: 800, fontSize: 13 }}>{s.paymentMethod}</div>
+                  {[
+                    { id: 'cash', label: s.cash },
+                    { id: 'upi', label: s.upi },
+                    { id: 'online', label: 'Online Payment (Card / Netbanking)' },
+                  ].map((m) => (
+                    <label key={m.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', borderRadius: 10, border: paymentMethod === m.id ? '1.5px solid #f59e0b' : '1px solid #e5e7eb', background: paymentMethod === m.id ? '#fffbeb' : '#fff', cursor: 'pointer' }}>
+                      <span style={{ fontWeight: 700, fontSize: 13 }}>{m.label}</span>
+                      <input type="radio" checked={paymentMethod === m.id} onChange={() => setPaymentMethod(m.id)} />
+                    </label>
+                  ))}
+                </div>
+
+                <button onClick={bookNow} className="tn-btn-gold">
+                  Book {VEHICLES.find((v) => v.id === vehicleType)?.label} Now <ArrowRight size={18} />
+                </button>
+                <div style={{ textAlign: 'center', fontSize: 11, color: '#6b7280' }}>Free cancellation within 2 mins</div>
+              </div>
+            ) : (
+              /* HOME SCREEN (Page 6) */
+              <div className="tn-desktop-split">
+                <div className="tn-grid">
+                  <div>
+                    <h1 style={{ margin: 0, fontSize: 24, fontWeight: 900 }}>{s.hi} {user?.name || name} 👋</h1>
+                    <div style={{ fontSize: 13, color: '#6b7280' }}>{s.whereTo}</div>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    {['now', 'later'].map((when) => (
                       <button
-                        key={c.id}
+                        key={when}
                         type="button"
-                        onClick={() => setCouponCode(c.code)}
-                        style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 999, border: '1px dashed #f59e0b', background: '#fffbeb', cursor: 'pointer' }}
+                        className="tn-btn-outline"
+                        onClick={() => setRideWhen(when)}
+                        style={{
+                          flex: 1,
+                          borderColor: rideWhen === when ? '#f59e0b' : undefined,
+                          background: rideWhen === when ? '#fffbeb' : undefined,
+                        }}
                       >
-                        {c.code}
+                        {when === 'now' ? s.rideNow : s.rideLater}
                       </button>
                     ))}
                   </div>
-                )}
-                {appliedCoupon && (
-                  <div style={{ fontSize: 12, color: '#166534', fontWeight: 700, background: '#dcfce7', padding: '6px 10px', borderRadius: 8 }}>
-                    ✓ {appliedCoupon.code} applied: -₹{appliedCoupon.discountAmount} (Payable: ₹{appliedCoupon.finalFare})
-                  </div>
-                )}
-              </div>
-
-              <div className="tn-card" style={{ display: 'grid', gap: 8 }}>
-                <div style={{ fontWeight: 800, fontSize: 13 }}>{s.paymentMethod}</div>
-                {[
-                  { id: 'cash', label: s.cash },
-                  { id: 'upi', label: s.upi },
-                  { id: 'online', label: 'Online Payment (Card / Netbanking)' },
-                ].map((m) => (
-                  <label key={m.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', borderRadius: 10, border: paymentMethod === m.id ? '1.5px solid #f59e0b' : '1px solid #e5e7eb', background: paymentMethod === m.id ? '#fffbeb' : '#fff', cursor: 'pointer' }}>
-                    <span style={{ fontWeight: 700, fontSize: 13 }}>{m.label}</span>
-                    <input type="radio" checked={paymentMethod === m.id} onChange={() => setPaymentMethod(m.id)} />
-                  </label>
-                ))}
-              </div>
-
-              <button onClick={bookNow} className="tn-btn-gold">
-                Book {VEHICLES.find((v) => v.id === vehicleType)?.label} Now <ArrowRight size={18} />
-              </button>
-              <div style={{ textAlign: 'center', fontSize: 11, color: '#6b7280' }}>Free cancellation within 2 mins</div>
-            </div>
-          ) : (
-            /* HOME SCREEN (Page 6) */
-            <div className="tn-desktop-split">
-              <div className="tn-grid">
-                <div>
-                  <h1 style={{ margin: 0, fontSize: 24, fontWeight: 900 }}>{s.hi} {user?.name || name} 👋</h1>
-                  <div style={{ fontSize: 13, color: '#6b7280' }}>{s.whereTo}</div>
-                </div>
-
-              <div style={{ display: 'flex', gap: 8 }}>
-                {['now', 'later'].map((when) => (
-                  <button
-                    key={when}
-                    type="button"
-                    className="tn-btn-outline"
-                    onClick={() => setRideWhen(when)}
-                    style={{
-                      flex: 1,
-                      borderColor: rideWhen === when ? '#f59e0b' : undefined,
-                      background: rideWhen === when ? '#fffbeb' : undefined,
-                    }}
-                  >
-                    {when === 'now' ? s.rideNow : s.rideLater}
-                  </button>
-                ))}
-              </div>
-              {rideWhen === 'later' && (
-                <input
-                  className="tn-input"
-                  type="datetime-local"
-                  value={scheduledAt}
-                  onChange={(e) => setScheduledAt(e.target.value)}
-                />
-              )}
-              {tripType === 'rental' && (
-                <label style={{ fontSize: 12, fontWeight: 700 }}>
-                  Rental hours
-                  <input
-                    className="tn-input"
-                    type="number"
-                    min="1"
-                    max="24"
-                    value={rentalHours}
-                    onChange={(e) => setRentalHours(Number(e.target.value) || 1)}
-                    style={{ marginTop: 4 }}
-                  />
-                </label>
-              )}
-              <div className="tn-hscroll">
-                {BOOKING_TYPES.map((bt) => (
-                  <button
-                    key={bt.id}
-                    type="button"
-                    className="tn-btn-outline"
-                    onClick={() => {
-                      setTripType(bt.id);
-                      if (bt.id === 'scheduled') setRideWhen('later');
-                    }}
-                    style={{
-                      width: 'auto',
-                      flexShrink: 0,
-                      whiteSpace: 'nowrap',
-                      padding: '6px 12px',
-                      fontSize: 12,
-                      borderColor: tripType === bt.id ? '#f59e0b' : undefined,
-                      background: tripType === bt.id ? '#FFD000' : undefined,
-                      color: tripType === bt.id ? '#171717' : undefined,
-                    }}
-                  >
-                    {bt.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="tn-card" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 10 }}>
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, minWidth: 0 }}>
-                  <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#22c55e', marginTop: 18, flexShrink: 0 }} />
-                  <LocationSearch
-                    label={s.pickup}
-                    value={pickup.address}
-                    placeholder={s.pickupHint}
-                    lang={lang}
-                    lat={pickup.lat}
-                    lng={pickup.lng}
-                    tripType={tripType}
-                    active={activePlaceField === 'pickup'}
-                    onFocusField={() => setActivePlaceField('pickup')}
-                    onChangeText={(address) => {
-                      setPickup((prev) => ({ ...prev, address }));
-                      setEstimate(null);
-                    }}
-                    onSelect={(place) => applyBookingPlace('pickup', place)}
-                  />
-                  <button
-                    type="button"
-                    title={s.useMyLocation}
-                    onClick={useMyLocation}
-                    style={{ border: 'none', background: '#eff6ff', borderRadius: 8, padding: 8, cursor: 'pointer', marginTop: 16, flexShrink: 0 }}
-                  >
-                    <Crosshair size={18} color="#2563eb" />
-                  </button>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, minWidth: 0 }}>
-                  <MapPin size={14} color="#ef4444" style={{ marginTop: 18, flexShrink: 0 }} />
-                  <LocationSearch
-                    label={s.drop}
-                    value={drop.address}
-                    placeholder={s.dropHint}
-                    lang={lang}
-                    lat={pickup.lat}
-                    lng={pickup.lng}
-                    tripType={tripType}
-                    active={activePlaceField === 'drop'}
-                    onFocusField={() => setActivePlaceField('drop')}
-                    onChangeText={(address) => {
-                      setDrop((prev) => ({ ...prev, address }));
-                      setEstimate(null);
-                    }}
-                    onSelect={(place) => applyBookingPlace('drop', place)}
-                  />
-                  <button onClick={swapLocations} style={{ border: 'none', background: '#f3f4f6', borderRadius: 8, padding: 8, cursor: 'pointer', marginTop: 16, flexShrink: 0 }}>
-                    <ArrowUpDown size={15} />
-                  </button>
-                </div>
-
-                {stops.map((st, idx) => (
-                  <div key={idx} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, minWidth: 0 }}>
-                    <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#f59e0b', marginTop: 18, flexShrink: 0 }} />
-                    <LocationSearch
-                      label={`Stop ${idx + 1}`}
-                      value={st.address}
-                      placeholder="Add intermediate stop"
-                      lang={lang}
-                      lat={pickup.lat}
-                      lng={pickup.lng}
-                      tripType={tripType}
-                      onChangeText={(address) => {
-                        setStops((prev) => prev.map((item, i) => (i === idx ? { ...item, address } : item)));
-                      }}
-                      onSelect={(place) => {
-                        const p = placeFromResult(place);
-                        setStops((prev) => prev.map((item, i) => (i === idx ? p : item)));
-                      }}
+                  {rideWhen === 'later' && (
+                    <input
+                      className="tn-input"
+                      type="datetime-local"
+                      value={scheduledAt}
+                      onChange={(e) => setScheduledAt(e.target.value)}
                     />
-                    <button
-                      type="button"
-                      onClick={() => setStops((prev) => prev.filter((_, i) => i !== idx))}
-                      style={{ border: 'none', background: '#fee2e2', color: '#991b1b', borderRadius: 8, padding: '8px 10px', cursor: 'pointer', marginTop: 16, fontWeight: 800, flexShrink: 0 }}
-                    >
-                      ×
-                    </button>
+                  )}
+                  {tripType === 'rental' && (
+                    <label style={{ fontSize: 12, fontWeight: 700 }}>
+                      Rental hours
+                      <input
+                        className="tn-input"
+                        type="number"
+                        min="1"
+                        max="24"
+                        value={rentalHours}
+                        onChange={(e) => setRentalHours(Number(e.target.value) || 1)}
+                        style={{ marginTop: 4 }}
+                      />
+                    </label>
+                  )}
+                  <div className="tn-hscroll">
+                    {BOOKING_TYPES.map((bt) => (
+                      <button
+                        key={bt.id}
+                        type="button"
+                        className="tn-btn-outline"
+                        onClick={() => {
+                          setTripType(bt.id);
+                          if (bt.id === 'scheduled') setRideWhen('later');
+                        }}
+                        style={{
+                          width: 'auto',
+                          flexShrink: 0,
+                          whiteSpace: 'nowrap',
+                          padding: '6px 12px',
+                          fontSize: 12,
+                          borderColor: tripType === bt.id ? '#f59e0b' : undefined,
+                          background: tripType === bt.id ? '#FFD000' : undefined,
+                          color: tripType === bt.id ? '#171717' : undefined,
+                        }}
+                      >
+                        {bt.label}
+                      </button>
+                    ))}
                   </div>
-                ))}
 
-                {stops.length < 2 && (
-                  <button
-                    type="button"
-                    onClick={() => setStops((prev) => [...prev, { lat: null, lng: null, address: '' }])}
-                    style={{ border: '1px dashed #d1d5db', background: '#f9fafb', borderRadius: 10, padding: '6px 10px', fontSize: 12, fontWeight: 700, cursor: 'pointer', color: '#374151' }}
-                  >
-                    + Add Stop (max 2)
-                  </button>
-                )}
+                  <div className="tn-card" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 10 }}>
+                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, minWidth: 0 }}>
+                      <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#22c55e', marginTop: 18, flexShrink: 0 }} />
+                      <LocationSearch
+                        label={s.pickup}
+                        value={pickup.address}
+                        placeholder={s.pickupHint}
+                        lang={lang}
+                        lat={pickup.lat}
+                        lng={pickup.lng}
+                        tripType={tripType}
+                        active={activePlaceField === 'pickup'}
+                        onFocusField={() => setActivePlaceField('pickup')}
+                        onChangeText={(address) => {
+                          setPickup((prev) => ({ ...prev, address }));
+                          setEstimate(null);
+                        }}
+                        onSelect={(place) => applyBookingPlace('pickup', place)}
+                      />
+                      <button
+                        type="button"
+                        title={s.useMyLocation}
+                        onClick={useMyLocation}
+                        style={{ border: 'none', background: '#eff6ff', borderRadius: 8, padding: 8, cursor: 'pointer', marginTop: 16, flexShrink: 0 }}
+                      >
+                        <Crosshair size={18} color="#2563eb" />
+                      </button>
+                    </div>
 
-                {(fareLoading || vehicleEstimates[vehicleType]) && (
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 8,
-                      padding: '8px 10px',
-                      borderRadius: 10,
-                      background: '#fffbeb',
-                      border: '1px solid #fde68a',
-                      fontSize: 12,
-                    }}
-                  >
-                    {fareLoading ? (
-                      <span style={{ color: '#92400e', fontWeight: 700 }}>Calculating distance (km) & fare...</span>
-                    ) : (
-                      <>
-                        <span style={{ fontWeight: 800, color: '#111827' }}>
-                          {vehicleEstimates[vehicleType].distanceKm} km • {vehicleEstimates[vehicleType].durationMin} mins
-                        </span>
-                        <span style={{ fontWeight: 900, color: '#b45309', fontSize: 14 }}>
-                          ₹{vehicleEstimates[vehicleType].estimatedFare} ({VEHICLES.find((v) => v.id === vehicleType)?.label})
-                        </span>
-                      </>
+                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, minWidth: 0 }}>
+                      <MapPin size={14} color="#ef4444" style={{ marginTop: 18, flexShrink: 0 }} />
+                      <LocationSearch
+                        label={s.drop}
+                        value={drop.address}
+                        placeholder={s.dropHint}
+                        lang={lang}
+                        lat={pickup.lat}
+                        lng={pickup.lng}
+                        tripType={tripType}
+                        active={activePlaceField === 'drop'}
+                        onFocusField={() => setActivePlaceField('drop')}
+                        onChangeText={(address) => {
+                          setDrop((prev) => ({ ...prev, address }));
+                          setEstimate(null);
+                        }}
+                        onSelect={(place) => applyBookingPlace('drop', place)}
+                      />
+                      <button onClick={swapLocations} style={{ border: 'none', background: '#f3f4f6', borderRadius: 8, padding: 8, cursor: 'pointer', marginTop: 16, flexShrink: 0 }}>
+                        <ArrowUpDown size={15} />
+                      </button>
+                    </div>
+
+                    {stops.map((st, idx) => (
+                      <div key={idx} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, minWidth: 0 }}>
+                        <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#f59e0b', marginTop: 18, flexShrink: 0 }} />
+                        <LocationSearch
+                          label={`Stop ${idx + 1}`}
+                          value={st.address}
+                          placeholder="Add intermediate stop"
+                          lang={lang}
+                          lat={pickup.lat}
+                          lng={pickup.lng}
+                          tripType={tripType}
+                          onChangeText={(address) => {
+                            setStops((prev) => prev.map((item, i) => (i === idx ? { ...item, address } : item)));
+                          }}
+                          onSelect={(place) => {
+                            const p = placeFromResult(place);
+                            setStops((prev) => prev.map((item, i) => (i === idx ? p : item)));
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setStops((prev) => prev.filter((_, i) => i !== idx))}
+                          style={{ border: 'none', background: '#fee2e2', color: '#991b1b', borderRadius: 8, padding: '8px 10px', cursor: 'pointer', marginTop: 16, fontWeight: 800, flexShrink: 0 }}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+
+                    {stops.length < 2 && (
+                      <button
+                        type="button"
+                        onClick={() => setStops((prev) => [...prev, { lat: null, lng: null, address: '' }])}
+                        style={{ border: '1px dashed #d1d5db', background: '#f9fafb', borderRadius: 10, padding: '6px 10px', fontSize: 12, fontWeight: 700, cursor: 'pointer', color: '#374151' }}
+                      >
+                        + Add Stop (max 2)
+                      </button>
+                    )}
+
+                    {(fareLoading || vehicleEstimates[vehicleType]) && (
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 8,
+                          padding: '8px 10px',
+                          borderRadius: 10,
+                          background: '#fffbeb',
+                          border: '1px solid #fde68a',
+                          fontSize: 12,
+                        }}
+                      >
+                        {fareLoading ? (
+                          <span style={{ color: '#92400e', fontWeight: 700 }}>Calculating distance (km) & fare...</span>
+                        ) : (
+                          <>
+                            <span style={{ fontWeight: 800, color: '#111827' }}>
+                              {vehicleEstimates[vehicleType].distanceKm} km • {vehicleEstimates[vehicleType].durationMin} mins
+                            </span>
+                            <span style={{ fontWeight: 900, color: '#b45309', fontSize: 14 }}>
+                              ₹{vehicleEstimates[vehicleType].estimatedFare} ({VEHICLES.find((v) => v.id === vehicleType)?.label})
+                            </span>
+                          </>
+                        )}
+                      </div>
                     )}
                   </div>
-                )}
-              </div>
 
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button type="button" className="tn-btn-outline" style={{ flex: 1 }} onClick={() => applySavedPlace('home', 'pickup')}>
-                  {s.savedHome}
-                </button>
-                <button type="button" className="tn-btn-outline" style={{ flex: 1 }} onClick={() => applySavedPlace('work', 'drop')}>
-                  {s.savedWork}
-                </button>
-              </div>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button type="button" className="tn-btn-outline" style={{ flex: 1 }} onClick={() => applySavedPlace('home', 'pickup')}>
+                      {s.savedHome}
+                    </button>
+                    <button type="button" className="tn-btn-outline" style={{ flex: 1 }} onClick={() => applySavedPlace('work', 'drop')}>
+                      {s.savedWork}
+                    </button>
+                  </div>
 
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button
-                  type="button"
-                  className="tn-btn-outline"
-                  onClick={() => {
-                    setMapPickMode((prev) => !prev);
-                  }}
-                >
-                  {s.pickOnMap}
-                </button>
-                <a
-                  className="tn-btn-outline"
-                  style={{ textDecoration: 'none' }}
-                  href={`https://www.google.com/maps/dir/?api=1&origin=${pickup.lat},${pickup.lng}&destination=${drop.lat},${drop.lng}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {s.openGoogleMaps}
-                </a>
-              </div>
-              {mapPickMode && (
-                <div style={{ display: 'grid', gap: 8 }}>
-                  <div style={{ fontSize: 12, color: '#6b7280', fontWeight: 700 }}>{s.tapMapHint}</div>
                   <div style={{ display: 'flex', gap: 8 }}>
                     <button
                       type="button"
                       className="tn-btn-outline"
-                      onClick={() => setActivePlaceField('pickup')}
-                      style={{
-                        flex: 1,
-                        borderColor: activePlaceField === 'pickup' ? '#f59e0b' : undefined,
-                        background: activePlaceField === 'pickup' ? '#fffbeb' : undefined,
+                      onClick={() => {
+                        setMapPickMode((prev) => !prev);
                       }}
                     >
-                      {s.pickup}
+                      {s.pickOnMap}
                     </button>
-                    <button
-                      type="button"
+                    <a
                       className="tn-btn-outline"
-                      onClick={() => setActivePlaceField('drop')}
-                      style={{
-                        flex: 1,
-                        borderColor: activePlaceField === 'drop' ? '#ef4444' : undefined,
-                        background: activePlaceField === 'drop' ? '#fef2f2' : undefined,
-                      }}
+                      style={{ textDecoration: 'none' }}
+                      href={`https://www.google.com/maps/dir/?api=1&origin=${pickup.lat},${pickup.lng}&destination=${drop.lat},${drop.lng}`}
+                      target="_blank"
+                      rel="noreferrer"
                     >
-                      {s.drop}
-                    </button>
+                      {s.openGoogleMaps}
+                    </a>
                   </div>
-                </div>
-              )}
-              <div className="tn-card" style={{ display: 'grid', gap: 10 }}>
-                <label style={{ fontSize: 12, fontWeight: 700 }}>
-                  {s.pickupNote}
-                  <input className="tn-input" style={{ marginTop: 4 }} value={pickupNote} onChange={(e) => setPickupNote(e.target.value)} placeholder={s.pickupNoteHint} />
-                </label>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button type="button" className="tn-btn-outline" style={{ flex: 1, borderColor: bookFor === 'myself' ? '#f59e0b' : undefined }} onClick={() => setBookFor('myself')}>
-                    {s.myself}
-                  </button>
-                  <button type="button" className="tn-btn-outline" style={{ flex: 1, borderColor: bookFor === 'someone' ? '#f59e0b' : undefined }} onClick={() => setBookFor('someone')}>
-                    {s.someoneElse}
-                  </button>
-                </div>
-                {bookFor === 'someone' && (
-                  <>
-                    <input className="tn-input" value={riderName} onChange={(e) => setRiderName(e.target.value)} placeholder={s.riderName} />
-                    <input className="tn-input" value={riderPhone} onChange={(e) => setRiderPhone(e.target.value)} placeholder={s.riderPhone} />
-                  </>
-                )}
-                <label style={{ fontSize: 12, fontWeight: 700 }}>
-                  {s.passengers}
-                  <input className="tn-input" style={{ marginTop: 4 }} type="number" min="1" max="6" value={passengerCount} onChange={(e) => setPassengerCount(Number(e.target.value) || 1)} />
-                </label>
-                {vehicleType === 'suv' && (
-                  <input className="tn-input" value={goodsDetails} onChange={(e) => setGoodsDetails(e.target.value)} placeholder={s.goodsHint} />
-                )}
-              </div>
-
-              <div>
-                <div style={{ fontWeight: 800, fontSize: 14, marginBottom: 8 }}>{s.chooseVehicle}</div>
-                <div className="tn-hscroll">
-                  {VEHICLES.map((v) => (
-                    <button
-                      key={v.id}
-                      onClick={() => setVehicleType(v.id)}
-                      className={`tn-veh-card ${vehicleType === v.id ? 'active' : ''}`}
-                      style={{ minWidth: 108, flex: '0 0 auto' }}
-                    >
-                      {vehicleType === v.id && (
-                        <span style={{ position: 'absolute', top: 6, right: 6, width: 16, height: 16, borderRadius: '50%', background: '#facc15', fontSize: 10, fontWeight: 900, display: 'grid', placeItems: 'center', zIndex: 1 }}>✓</span>
-                      )}
-                      <VehicleIllustration type={v.id} size={78} />
-                      <div style={{ fontWeight: 800, fontSize: 12, marginTop: 4 }}>{v.label}</div>
-                      <div style={{ fontSize: 10, color: '#6b7280' }}>{v.capacity}</div>
-                      <div style={{ fontSize: 11, fontWeight: 800, color: '#111827', marginTop: 2 }}>{vehicleFares[v.id] ? `₹${vehicleFares[v.id]}` : v.sub}</div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="tn-card" style={{ display: 'grid', gap: 8 }}>
-                <div style={{ fontWeight: 800, fontSize: 14 }}>{s.fareAuto}</div>
-                {fareLoading && <div style={{ fontSize: 12, color: '#6b7280' }}>Calculating km and price...</div>}
-                {vehicleEstimates[vehicleType] && (
-                  <>
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <div>
-                        <div style={{ fontSize: 11, color: '#6b7280' }}>{s.fareKm}</div>
-                        <div style={{ fontWeight: 900, fontSize: 20 }}>{vehicleEstimates[vehicleType].distanceKm} km</div>
-                      </div>
-                      <div style={{ textAlign: 'right' }}>
-                        <div style={{ fontSize: 11, color: '#6b7280' }}>{s.farePrice}</div>
-                        <div style={{ fontWeight: 900, fontSize: 20 }}>₹{vehicleEstimates[vehicleType].estimatedFare}</div>
-                      </div>
-                    </div>
-                    <div style={{ fontSize: 12, color: '#6b7280' }}>
-                      {pickup.address} → {drop.address}
-                    </div>
-                    <div style={{ fontSize: 12, color: '#6b7280' }}>
-                      {s.fareBase} ₹{vehicleEstimates[vehicleType].baseFare} / {vehicleEstimates[vehicleType].baseKm} km
-                      {vehicleEstimates[vehicleType].extraKm > 0
-                        ? ` • ${s.fareExtra} ${vehicleEstimates[vehicleType].extraKm} × ₹${vehicleEstimates[vehicleType].perKmRate}`
-                        : ''}
-                    </div>
-                  </>
-                )}
-              </div>
-
-              <button onClick={checkEstimateAndReview} className="tn-btn-gold">
-                {s.bookNow} <ArrowRight size={18} />
-              </button>
-              </div>
-
-              <div className="tn-desktop-sticky">
-                <BookingMap
-                  pickup={pickup}
-                  drop={drop}
-                  height={300}
-                  onMapClick={mapPickMode ? applyMapPlace : undefined}
-                />
-
-                {homeData.banners?.length > 0 && (
-                  <div className="tn-hscroll">
-                    {homeData.banners.map((b) => (
-                      <div
-                        key={b.id}
-                        style={{
-                          minWidth: 220,
-                          flexShrink: 0,
-                          borderRadius: 14,
-                          padding: '12px 14px',
-                          background: b.theme === 'dark' ? '#171717' : '#FFD000',
-                          color: b.theme === 'dark' ? '#FFFFFF' : '#171717',
-                        }}
-                      >
-                        <div style={{ fontSize: 10, fontWeight: 800, opacity: 0.85 }}>{b.badge}</div>
-                        <div style={{ fontWeight: 900, fontSize: 15, marginTop: 2 }}>{b.title}</div>
-                        <div style={{ fontSize: 11, opacity: 0.85, marginTop: 2 }}>{b.subtitle}</div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <BusinessAds ads={homeData.ads} title={s.businessAds} watchUrl={adsWatchUrl()} watchLabel={s.watchSocialAds} lang={lang} />
-
-              <div>
-                <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 8 }}>{s.popularCities} (Tamil Nadu)</div>
-                <div className="tn-hscroll">
-                  {(homeData.cities?.length ? homeData.cities : landmarks).map((city) => {
-                    const label = lang === 'ta' ? (city.nameTa || city.name || city.nameEn) : (city.name || city.nameEn);
-                    return (
-                      <button
-                        key={city.id}
-                        onClick={() => setDrop({ lat: city.lat, lng: city.lng, address: label })}
-                        style={{ border: 'none', background: 'transparent', cursor: 'pointer', textAlign: 'center', minWidth: 74, flexShrink: 0 }}
-                      >
-                        <div style={{ width: 52, height: 52, borderRadius: '50%', background: city.color || '#fef3c7', border: '2px solid #171717', margin: '0 auto 4px', display: 'grid', placeItems: 'center', fontWeight: 900, fontSize: 14, color: '#171717' }}>
-                          {String(label).slice(0, 2).toUpperCase()}
-                        </div>
-                        <div style={{ fontSize: 11, fontWeight: 700, color: '#171717' }}>{String(label).split(' ')[0]}</div>
-                        {city.startingFare && <div style={{ fontSize: 9, color: '#6b7280' }}>From ₹{city.startingFare}</div>}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {homeData.travelPackages?.length > 0 && (
-                <div>
-                  <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 8 }}>Tamil Nadu Travel Packages</div>
-                  <div style={{ display: 'grid', gap: 8 }}>
-                    {homeData.travelPackages.map((pkg) => (
-                      <div key={pkg.id} className="tn-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px' }}>
-                        <div>
-                          <div style={{ fontWeight: 800, fontSize: 13 }}>{lang === 'ta' ? pkg.titleTa || pkg.title : pkg.title}</div>
-                          <div style={{ fontSize: 11, color: '#6b7280' }}>{pkg.duration} • {pkg.vehicleType.toUpperCase()}</div>
-                        </div>
+                  {mapPickMode && (
+                    <div style={{ display: 'grid', gap: 8 }}>
+                      <div style={{ fontSize: 12, color: '#6b7280', fontWeight: 700 }}>{s.tapMapHint}</div>
+                      <div style={{ display: 'flex', gap: 8 }}>
                         <button
                           type="button"
-                          onClick={() => {
-                            setTripType('outstation');
-                            setVehicleType(pkg.vehicleType);
-                            setPickup((p) => ({ ...p, address: pkg.from }));
-                            setDrop((p) => ({ ...p, address: pkg.to }));
-                            setNotice(`Selected package: ${pkg.title}`);
+                          className="tn-btn-outline"
+                          onClick={() => setActivePlaceField('pickup')}
+                          style={{
+                            flex: 1,
+                            borderColor: activePlaceField === 'pickup' ? '#f59e0b' : undefined,
+                            background: activePlaceField === 'pickup' ? '#fffbeb' : undefined,
                           }}
-                          style={{ background: '#FFD000', border: 'none', borderRadius: 999, padding: '6px 12px', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}
                         >
-                          ₹{pkg.price}
+                          {s.pickup}
+                        </button>
+                        <button
+                          type="button"
+                          className="tn-btn-outline"
+                          onClick={() => setActivePlaceField('drop')}
+                          style={{
+                            flex: 1,
+                            borderColor: activePlaceField === 'drop' ? '#ef4444' : undefined,
+                            background: activePlaceField === 'drop' ? '#fef2f2' : undefined,
+                          }}
+                        >
+                          {s.drop}
                         </button>
                       </div>
-                    ))}
+                    </div>
+                  )}
+                  <div className="tn-card" style={{ display: 'grid', gap: 10 }}>
+                    <label style={{ fontSize: 12, fontWeight: 700 }}>
+                      {s.pickupNote}
+                      <input className="tn-input" style={{ marginTop: 4 }} value={pickupNote} onChange={(e) => setPickupNote(e.target.value)} placeholder={s.pickupNoteHint} />
+                    </label>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button type="button" className="tn-btn-outline" style={{ flex: 1, borderColor: bookFor === 'myself' ? '#f59e0b' : undefined }} onClick={() => setBookFor('myself')}>
+                        {s.myself}
+                      </button>
+                      <button type="button" className="tn-btn-outline" style={{ flex: 1, borderColor: bookFor === 'someone' ? '#f59e0b' : undefined }} onClick={() => setBookFor('someone')}>
+                        {s.someoneElse}
+                      </button>
+                    </div>
+                    {bookFor === 'someone' && (
+                      <>
+                        <input className="tn-input" value={riderName} onChange={(e) => setRiderName(e.target.value)} placeholder={s.riderName} />
+                        <input className="tn-input" value={riderPhone} onChange={(e) => setRiderPhone(e.target.value)} placeholder={s.riderPhone} />
+                      </>
+                    )}
+                    <label style={{ fontSize: 12, fontWeight: 700 }}>
+                      {s.passengers}
+                      <input className="tn-input" style={{ marginTop: 4 }} type="number" min="1" max="6" value={passengerCount} onChange={(e) => setPassengerCount(Number(e.target.value) || 1)} />
+                    </label>
+                    {vehicleType === 'suv' && (
+                      <input className="tn-input" value={goodsDetails} onChange={(e) => setGoodsDetails(e.target.value)} placeholder={s.goodsHint} />
+                    )}
                   </div>
+
+                  <div>
+                    <div style={{ fontWeight: 800, fontSize: 14, marginBottom: 8 }}>{s.chooseVehicle}</div>
+                    <div className="tn-hscroll">
+                      {VEHICLES.map((v) => (
+                        <button
+                          key={v.id}
+                          onClick={() => setVehicleType(v.id)}
+                          className={`tn-veh-card ${vehicleType === v.id ? 'active' : ''}`}
+                          style={{ minWidth: 108, flex: '0 0 auto' }}
+                        >
+                          {vehicleType === v.id && (
+                            <span style={{ position: 'absolute', top: 6, right: 6, width: 16, height: 16, borderRadius: '50%', background: '#facc15', fontSize: 10, fontWeight: 900, display: 'grid', placeItems: 'center', zIndex: 1 }}>✓</span>
+                          )}
+                          <VehicleIllustration type={v.id} size={78} />
+                          <div style={{ fontWeight: 800, fontSize: 12, marginTop: 4 }}>{v.label}</div>
+                          <div style={{ fontSize: 10, color: '#6b7280' }}>{v.capacity}</div>
+                          <div style={{ fontSize: 11, fontWeight: 800, color: '#111827', marginTop: 2 }}>{vehicleFares[v.id] ? `₹${vehicleFares[v.id]}` : v.sub}</div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="tn-card" style={{ display: 'grid', gap: 8 }}>
+                    <div style={{ fontWeight: 800, fontSize: 14 }}>{s.fareAuto}</div>
+                    {fareLoading && <div style={{ fontSize: 12, color: '#6b7280' }}>Calculating km and price...</div>}
+                    {vehicleEstimates[vehicleType] && (
+                      <>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                          <div>
+                            <div style={{ fontSize: 11, color: '#6b7280' }}>{s.fareKm}</div>
+                            <div style={{ fontWeight: 900, fontSize: 20 }}>{vehicleEstimates[vehicleType].distanceKm} km</div>
+                          </div>
+                          <div style={{ textAlign: 'right' }}>
+                            <div style={{ fontSize: 11, color: '#6b7280' }}>{s.farePrice}</div>
+                            <div style={{ fontWeight: 900, fontSize: 20 }}>₹{vehicleEstimates[vehicleType].estimatedFare}</div>
+                          </div>
+                        </div>
+                        <div style={{ fontSize: 12, color: '#6b7280' }}>
+                          {pickup.address} → {drop.address}
+                        </div>
+                        <div style={{ fontSize: 12, color: '#6b7280' }}>
+                          {s.fareBase} ₹{vehicleEstimates[vehicleType].baseFare} / {vehicleEstimates[vehicleType].baseKm} km
+                          {vehicleEstimates[vehicleType].extraKm > 0
+                            ? ` • ${s.fareExtra} ${vehicleEstimates[vehicleType].extraKm} × ₹${vehicleEstimates[vehicleType].perKmRate}`
+                            : ''}
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  <button onClick={checkEstimateAndReview} className="tn-btn-gold">
+                    {s.bookNow} <ArrowRight size={18} />
+                  </button>
                 </div>
-              )}
+
+                <div className="tn-desktop-sticky">
+                  <BookingMap
+                    pickup={pickup}
+                    drop={drop}
+                    height={300}
+                    onMapClick={mapPickMode ? applyMapPlace : undefined}
+                  />
+
+                  {homeData.banners?.length > 0 && (
+                    <div className="tn-hscroll">
+                      {homeData.banners.map((b) => (
+                        <div
+                          key={b.id}
+                          style={{
+                            minWidth: 220,
+                            flexShrink: 0,
+                            borderRadius: 14,
+                            padding: '12px 14px',
+                            background: b.theme === 'dark' ? '#171717' : '#FFD000',
+                            color: b.theme === 'dark' ? '#FFFFFF' : '#171717',
+                          }}
+                        >
+                          <div style={{ fontSize: 10, fontWeight: 800, opacity: 0.85 }}>{b.badge}</div>
+                          <div style={{ fontWeight: 900, fontSize: 15, marginTop: 2 }}>{b.title}</div>
+                          <div style={{ fontSize: 11, opacity: 0.85, marginTop: 2 }}>{b.subtitle}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <BusinessAds ads={homeData.ads} title={s.businessAds} watchUrl={adsWatchUrl()} watchLabel={s.watchSocialAds} lang={lang} />
+
+                  <div>
+                    <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 8 }}>{s.popularCities} (Tamil Nadu)</div>
+                    <div className="tn-hscroll">
+                      {(homeData.cities?.length ? homeData.cities : landmarks).map((city) => {
+                        const label = lang === 'ta' ? (city.nameTa || city.name || city.nameEn) : (city.name || city.nameEn);
+                        return (
+                          <button
+                            key={city.id}
+                            onClick={() => setDrop({ lat: city.lat, lng: city.lng, address: label })}
+                            style={{ border: 'none', background: 'transparent', cursor: 'pointer', textAlign: 'center', minWidth: 74, flexShrink: 0 }}
+                          >
+                            <div style={{ width: 52, height: 52, borderRadius: '50%', background: city.color || '#fef3c7', border: '2px solid #171717', margin: '0 auto 4px', display: 'grid', placeItems: 'center', fontWeight: 900, fontSize: 14, color: '#171717' }}>
+                              {String(label).slice(0, 2).toUpperCase()}
+                            </div>
+                            <div style={{ fontSize: 11, fontWeight: 700, color: '#171717' }}>{String(label).split(' ')[0]}</div>
+                            {city.startingFare && <div style={{ fontSize: 9, color: '#6b7280' }}>From ₹{city.startingFare}</div>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {homeData.travelPackages?.length > 0 && (
+                    <div>
+                      <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 8 }}>Tamil Nadu Travel Packages</div>
+                      <div style={{ display: 'grid', gap: 8 }}>
+                        {homeData.travelPackages.map((pkg) => (
+                          <div key={pkg.id} className="tn-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px' }}>
+                            <div>
+                              <div style={{ fontWeight: 800, fontSize: 13 }}>{lang === 'ta' ? pkg.titleTa || pkg.title : pkg.title}</div>
+                              <div style={{ fontSize: 11, color: '#6b7280' }}>{pkg.duration} • {pkg.vehicleType.toUpperCase()}</div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setTripType('outstation');
+                                setVehicleType(pkg.vehicleType);
+                                setPickup((p) => ({ ...p, address: pkg.from }));
+                                setDrop((p) => ({ ...p, address: pkg.to }));
+                                setNotice(`Selected package: ${pkg.title}`);
+                              }}
+                              style={{ background: '#FFD000', border: 'none', borderRadius: 999, padding: '6px 12px', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}
+                            >
+                              ₹{pkg.price}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          )}
+            )}
           </>
         ) : navTab === 'history' || navTab === 'bookings' ? (
           /* MY TRIPS / BOOKINGS / HISTORY */

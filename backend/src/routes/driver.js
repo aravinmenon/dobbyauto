@@ -22,6 +22,7 @@ const {
 } = require('../services/notifyService');
 const { sendTripInvoice } = require('../services/invoiceService');
 const { startDemoTracking, stopDemoTracking, updateDriverLiveLocation, snapshotForTrip } = require('../services/liveTracking');
+const { closeDispatch } = require('../services/dispatchService');
 const { sanitizeTrip, issueTripOtp, verifyTripOtp } = require('../services/tripOtpService');
 
 const router = express.Router();
@@ -243,6 +244,7 @@ router.post('/trips/:id/accept', async (req, res, next) => {
     const issued = await issueTripOtp(accepted.id);
     const trip = issued.trip || accepted;
 
+    await closeDispatch(trip.id, 'accepted', accepted.dispatch_notified);
     await redisSvc.setDriverActiveTrip(req.user.id, trip.id);
 
     const drvInfo = await db.query(
