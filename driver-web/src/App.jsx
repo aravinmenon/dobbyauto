@@ -465,7 +465,8 @@ export default function App() {
         <div className="main-scroll" style={{ justifyContent: 'center' }}>
           <div className="auth-box">
             <div style={{ textAlign: 'center', marginBottom: 4 }}>
-              <div style={{ display: 'inline-block', background: '#171717', color: '#FFD000', padding: '10px 18px', borderRadius: 16, fontWeight: 900, fontSize: 24 }}>
+              <img src="tn-ride-logo.png" alt="TN RIDE" style={{ width: 140, height: 'auto', borderRadius: 14, background: '#fff', padding: 6, marginBottom: 6 }} />
+              <div style={{ fontWeight: 900, fontSize: 20, color: '#171717' }}>
                 {s.title}
               </div>
               <p style={{ color: '#6b7280', fontSize: 13 }}>{s.partner}</p>
@@ -552,9 +553,12 @@ export default function App() {
       <div className="main-scroll">
         {/* Top Bar */}
         <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#171717', color: '#fff' }}>
-          <div>
-            <div style={{ fontWeight: 900, fontSize: 17, color: '#FFD000' }}>{s.title}</div>
-            <div style={{ fontSize: 12, color: '#d1d5db' }}>{user?.name || 'Partner'} • {driver?.vehicle_number || 'Setup vehicle'}</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <img src="tn-ride-logo.png" alt="TN RIDE" style={{ width: 42, height: 36, borderRadius: 8, objectFit: 'contain', background: '#fff', padding: 2 }} />
+            <div>
+              <div style={{ fontWeight: 900, fontSize: 17, color: '#FFD000' }}>{s.title}</div>
+              <div style={{ fontSize: 12, color: '#d1d5db' }}>{user?.name || 'Partner'} • {driver?.vehicle_number || 'Setup vehicle'}</div>
+            </div>
           </div>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
             <button

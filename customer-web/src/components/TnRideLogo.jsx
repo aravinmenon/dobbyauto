@@ -1,32 +1,39 @@
 import React from 'react';
 
-export function TnRideLogo({ compact = false, dark = false }) {
+export function TnRideLogo({ compact = false, dark = false, hero = false }) {
+  if (hero) {
+    return (
+      <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+        <img
+          src="tn-ride-logo.png"
+          alt="TN RIDE — Tamil Nadu Travel Booking"
+          style={{
+            width: 190,
+            height: 'auto',
+            borderRadius: 16,
+            objectFit: 'contain',
+            background: '#ffffff',
+            padding: 6,
+          }}
+        />
+      </div>
+    );
+  }
   return (
     <div style={{ display: 'inline-flex', alignItems: 'center', gap: compact ? 8 : 10 }}>
-      <svg width={compact ? 38 : 54} height={compact ? 34 : 48} viewBox="0 0 64 56" fill="none">
-        {/* Shield & TN Map silhouette */}
-        <path
-          d="M10 10L32 4L54 10V28C54 40 32 50 32 50C32 50 10 40 10 28V10Z"
-          fill={dark ? '#1F2937' : '#FFFFFF'}
-          stroke="#111827"
-          strokeWidth="2.5"
-        />
-        <path
-          d="M28 11L42 13L45 21L38 29L33 36L25 31L22 21L28 11Z"
-          fill="#FACC15"
-          stroke="#111827"
-          strokeWidth="1.5"
-        />
-        {/* Road stripe */}
-        <path d="M8 38C22 33 42 33 56 38" stroke="#111827" strokeWidth="5" strokeLinecap="round" />
-        <path d="M10 38C23 34 41 34 54 38" stroke="#FACC15" strokeWidth="2" strokeDasharray="4 4" />
-        {/* Mini Auto icon */}
-        <rect x="13" y="25" width="14" height="10" rx="3" fill="#FACC15" stroke="#111827" strokeWidth="1.5" />
-        {/* Mini Car icon */}
-        <rect x="29" y="26" width="13" height="8" rx="3" fill="#111827" />
-        {/* Mini Goods icon */}
-        <rect x="44" y="24" width="11" height="10" rx="2" fill="#F59E0B" stroke="#111827" strokeWidth="1.5" />
-      </svg>
+      <img
+        src="tn-ride-logo.png"
+        alt="TN RIDE"
+        style={{
+          width: compact ? 42 : 54,
+          height: compact ? 36 : 46,
+          borderRadius: 10,
+          objectFit: 'contain',
+          background: '#ffffff',
+          padding: 2,
+          border: '1px solid #fde68a',
+        }}
+      />
       <div>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 4, lineHeight: 1 }}>
           <span style={{ fontWeight: 900, fontSize: compact ? 18 : 24, letterSpacing: -0.5, color: dark ? '#FFFFFF' : '#111827' }}>

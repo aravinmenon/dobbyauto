@@ -237,6 +237,7 @@ export default function App() {
       <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#0f172a' }}>
         <form onSubmit={handleLogin} className="card" style={{ width: 380, padding: 28 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+            <img src="tn-ride-logo.png" alt="TN RIDE" style={{ width: 44, height: 38, borderRadius: 8, objectFit: 'contain', background: '#fff', padding: 2, border: '1px solid #fde68a' }} />
             <span style={{ background: '#f59e0b', padding: '6px 10px', borderRadius: 8, fontWeight: 800 }}>
               TN RIDE
             </span>

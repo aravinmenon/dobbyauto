@@ -791,12 +791,7 @@ export default function App() {
   if (showSplash) {
     return (
       <div className="tn-shell" style={{ background: '#171717', color: '#FFFFFF', justifyContent: 'center', alignItems: 'center', gap: 16 }}>
-        <div style={{ width: 88, height: 88, borderRadius: 24, background: '#FFD000', display: 'grid', placeItems: 'center', boxShadow: '0 12px 36px rgba(255,208,0,0.35)' }}>
-          <Car size={44} color="#171717" strokeWidth={2.5} />
-        </div>
-        <div style={{ fontSize: 34, fontWeight: 900, letterSpacing: -1 }}>
-          TN <span style={{ color: '#FFD000', fontStyle: 'italic' }}>RIDE</span>
-        </div>
+        <TnRideLogo hero />
         <div style={{ fontSize: 12, color: '#D1D5DB', letterSpacing: 1.5, textTransform: 'uppercase' }}>
           Tamil Nadu Taxi & Travel
         </div>
