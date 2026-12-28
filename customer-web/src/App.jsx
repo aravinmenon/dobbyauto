@@ -1577,9 +1577,9 @@ export default function App() {
                     value={couponCode}
                     onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
                     placeholder="Enter code (e.g. TNRIDE50)"
-                    style={{ flex: 1 }}
+                    style={{ flex: 1, minWidth: 0 }}
                   />
-                  <button type="button" onClick={applyCouponCode} className="tn-btn-outline" style={{ padding: '8px 14px' }}>
+                  <button type="button" onClick={applyCouponCode} className="tn-btn-outline" style={{ width: 'auto', flexShrink: 0, padding: '8px 16px' }}>
                     Apply
                   </button>
                 </div>
