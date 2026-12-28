@@ -1223,7 +1223,7 @@ export default function App() {
   return (
     <div className="tn-shell">
       {/* Header */}
-      <header style={{ padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <header style={{ padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', maxWidth: 1200, width: '100%', margin: '0 auto' }}>
         <TnRideLogo compact />
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <button
@@ -1260,7 +1260,7 @@ export default function App() {
         </div>
       </header>
 
-      <main style={{ flex: 1, padding: '0 14px 18px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <main style={{ flex: 1, padding: '0 14px 18px', display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 1200, width: '100%', margin: '0 auto' }}>
         {error && <div style={{ background: '#fee2e2', color: '#991b1b', padding: 10, borderRadius: 12, fontSize: 13 }}>{error}</div>}
         {notice && <div style={{ background: '#dcfce7', color: '#166534', padding: 10, borderRadius: 12, fontSize: 13 }}>{notice}</div>}
 
@@ -1625,11 +1625,12 @@ export default function App() {
             </div>
           ) : (
             /* HOME SCREEN (Page 6) */
-            <div className="tn-grid">
-              <div>
-                <h1 style={{ margin: 0, fontSize: 24, fontWeight: 900 }}>{s.hi} {user?.name || name} 👋</h1>
-                <div style={{ fontSize: 13, color: '#6b7280' }}>{s.whereTo}</div>
-              </div>
+            <div className="tn-desktop-split">
+              <div className="tn-grid">
+                <div>
+                  <h1 style={{ margin: 0, fontSize: 24, fontWeight: 900 }}>{s.hi} {user?.name || name} 👋</h1>
+                  <div style={{ fontSize: 13, color: '#6b7280' }}>{s.whereTo}</div>
+                </div>
 
               <div style={{ display: 'flex', gap: 8 }}>
                 {['now', 'later'].map((when) => (
@@ -1695,30 +1696,6 @@ export default function App() {
                   </button>
                 ))}
               </div>
-
-              <BusinessAds ads={homeData.ads} title={s.businessAds} watchUrl={adsWatchUrl()} watchLabel={s.watchSocialAds} lang={lang} />
-
-              {homeData.banners?.length > 0 && (
-                <div className="tn-hscroll">
-                  {homeData.banners.map((b) => (
-                    <div
-                      key={b.id}
-                      style={{
-                        minWidth: 220,
-                        flexShrink: 0,
-                        borderRadius: 14,
-                        padding: '12px 14px',
-                        background: b.theme === 'dark' ? '#171717' : '#FFD000',
-                        color: b.theme === 'dark' ? '#FFFFFF' : '#171717',
-                      }}
-                    >
-                      <div style={{ fontSize: 10, fontWeight: 800, opacity: 0.85 }}>{b.badge}</div>
-                      <div style={{ fontWeight: 900, fontSize: 15, marginTop: 2 }}>{b.title}</div>
-                      <div style={{ fontSize: 11, opacity: 0.85, marginTop: 2 }}>{b.subtitle}</div>
-                    </div>
-                  ))}
-                </div>
-              )}
 
               <div className="tn-card" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 10 }}>
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, minWidth: 0 }}>
@@ -1901,13 +1878,6 @@ export default function App() {
                   </div>
                 </div>
               )}
-              <BookingMap
-                pickup={pickup}
-                drop={drop}
-                height={180}
-                onMapClick={mapPickMode ? applyMapPlace : undefined}
-              />
-
               <div className="tn-card" style={{ display: 'grid', gap: 10 }}>
                 <label style={{ fontSize: 12, fontWeight: 700 }}>
                   {s.pickupNote}
@@ -1989,6 +1959,39 @@ export default function App() {
               <button onClick={checkEstimateAndReview} className="tn-btn-gold">
                 {s.bookNow} <ArrowRight size={18} />
               </button>
+              </div>
+
+              <div className="tn-desktop-sticky">
+                <BookingMap
+                  pickup={pickup}
+                  drop={drop}
+                  height={300}
+                  onMapClick={mapPickMode ? applyMapPlace : undefined}
+                />
+
+                {homeData.banners?.length > 0 && (
+                  <div className="tn-hscroll">
+                    {homeData.banners.map((b) => (
+                      <div
+                        key={b.id}
+                        style={{
+                          minWidth: 220,
+                          flexShrink: 0,
+                          borderRadius: 14,
+                          padding: '12px 14px',
+                          background: b.theme === 'dark' ? '#171717' : '#FFD000',
+                          color: b.theme === 'dark' ? '#FFFFFF' : '#171717',
+                        }}
+                      >
+                        <div style={{ fontSize: 10, fontWeight: 800, opacity: 0.85 }}>{b.badge}</div>
+                        <div style={{ fontWeight: 900, fontSize: 15, marginTop: 2 }}>{b.title}</div>
+                        <div style={{ fontSize: 11, opacity: 0.85, marginTop: 2 }}>{b.subtitle}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <BusinessAds ads={homeData.ads} title={s.businessAds} watchUrl={adsWatchUrl()} watchLabel={s.watchSocialAds} lang={lang} />
 
               <div>
                 <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 8 }}>{s.popularCities} (Tamil Nadu)</div>
@@ -2040,6 +2043,7 @@ export default function App() {
                   </div>
                 </div>
               )}
+              </div>
             </div>
           )}
           </>

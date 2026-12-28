@@ -25,6 +25,29 @@ body {
   gap: 12px;
   width: 100%;
 }
+.tn-desktop-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  width: 100%;
+}
+.tn-desktop-sticky {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  width: 100%;
+}
+@media (min-width: 900px) {
+  .tn-desktop-split {
+    grid-template-columns: minmax(0, 460px) minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+  .tn-desktop-sticky {
+    position: sticky;
+    top: 16px;
+  }
+}
 .tn-hscroll {
   display: flex;
   gap: 8px;
