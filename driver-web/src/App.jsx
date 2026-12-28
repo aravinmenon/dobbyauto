@@ -808,14 +808,6 @@ export default function App() {
 
                 {activeTrip.status === 'started' && (
                   <div style={{ display: 'grid', gap: 8 }}>
-                    <div style={{ fontSize: 12, fontWeight: 700 }}>Rate Customer: {'★'.repeat(customerRating)}</div>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      {[1, 2, 3, 4, 5].map((n) => (
-                        <button key={n} type="button" onClick={() => setCustomerRating(n)} className="btn outline" style={{ padding: 6 }}>
-                          {n}★
-                        </button>
-                      ))}
-                    </div>
                     <button className="btn gold" onClick={() => completeTrip('cash')}>{s.cash} (₹{activeTrip.estimated_fare})</button>
                     <button className="btn dark" onClick={() => completeTrip('upi')}>{s.upi} (₹{activeTrip.estimated_fare})</button>
                   </div>

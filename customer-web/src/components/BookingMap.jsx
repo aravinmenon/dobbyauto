@@ -34,7 +34,7 @@ export default function BookingMap({ pickup, drop, driverLocation, onMapClick, h
   const [mode, setMode] = useState('loading');
   const onMapClickRef = useRef(onMapClick);
   onMapClickRef.current = onMapClick;
-  const interactive = Boolean(onMapClick) || Boolean(driverLocation);
+  const interactive = Boolean(onMapClick);
 
   useEffect(() => {
     let cancelled = false;
