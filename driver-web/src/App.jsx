@@ -1,54 +1,22 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
-import L from 'leaflet';
 import { apiRequest, SOCKET_URL, apkDownloadUrl, setupSocialUrl, adsWatchUrl, whatsappLinkUrl, emailSetupUrl } from './api';
 import { STRINGS } from './i18n';
 import { SocialLinks } from './components/SocialLinks';
 import { BusinessAds } from './components/BusinessAds';
 
-function LiveMap({ trip, driverLocation }) {
-  const ref = useRef(null);
-  const mapRef = useRef(null);
-  const layerRef = useRef(null);
-
-  useEffect(() => {
-    if (!ref.current || mapRef.current) return;
-    const map = L.map(ref.current, { zoomControl: false }).setView([12.4231, 78.2169], 14);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      subdomains: 'abcd',
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
-    }).addTo(map);
-    layerRef.current = L.layerGroup().addTo(map);
-    mapRef.current = map;
-    return () => {
-      map.remove();
-      mapRef.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
-    const group = layerRef.current;
-    if (!group || !trip) return;
-    group.clearLayers();
-    const pickup = [Number(trip.pickup_lat), Number(trip.pickup_lng)];
-    const drop = [Number(trip.drop_lat), Number(trip.drop_lng)];
-    L.circleMarker(pickup, { radius: 8, color: '#166534', fillColor: '#22c55e', fillOpacity: 1 })
-      .bindTooltip(`Pickup: ${trip.pickup_address || 'Customer'}`, { direction: 'top' })
-      .addTo(group);
-    L.circleMarker(drop, { radius: 8, color: '#b91c1c', fillColor: '#ef4444', fillOpacity: 1 })
-      .bindTooltip(`Drop: ${trip.drop_address || 'Destination'}`, { direction: 'top' })
-      .addTo(group);
-    L.polyline([pickup, drop], { color: '#f59e0b', weight: 4, dashArray: '8 6' }).addTo(group);
-    const points = [pickup, drop];
-    if (driverLocation) {
-      const here = [driverLocation.lat, driverLocation.lng];
-      L.circleMarker(here, { radius: 10, color: '#171717', fillColor: '#FFD000', fillOpacity: 1 }).addTo(group);
-      points.push(here);
-    }
-    mapRef.current?.fitBounds(points, { padding: [24, 24], maxZoom: 16 });
-  }, [trip, driverLocation]);
-
-  return <div ref={ref} style={{ height: 210, borderRadius: 16, overflow: 'hidden', border: '1px solid #e5e7eb' }} />;
+function LiveMap({ trip }) {
+  if (!trip) return null;
+  const src = `https://maps.google.com/maps?saddr=${trip.pickup_lat},${trip.pickup_lng}&daddr=${trip.drop_lat},${trip.drop_lng}&hl=en&z=13&output=embed`;
+  return (
+    <iframe
+      title="Google Map Route"
+      src={src}
+      style={{ height: 240, width: '100%', borderRadius: 16, border: '1px solid #e5e7eb' }}
+      loading="lazy"
+      referrerPolicy="no-referrer-when-downgrade"
+    />
+  );
 }
 
 export default function App() {
