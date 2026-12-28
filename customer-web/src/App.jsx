@@ -311,11 +311,13 @@ export default function App() {
         body: { phone, email: email.trim() || undefined },
       });
       const channels = [res.liveSms ? 'SMS' : null, res.liveWhatsApp ? 'WhatsApp' : null, res.liveEmail || res.emailSent ? 'Email' : null].filter(Boolean);
-      setOtpBanner(
-        channels.length
-          ? `OTP sent to +91 ${phone} by ${channels.join(' and ')}`
-          : res.message || `OTP sent to +91 ${phone}`
-      );
+      const baseMsg = channels.length
+        ? `OTP sent to +91 ${phone} by ${channels.join(' and ')}`
+        : res.message || `OTP sent to +91 ${phone}`;
+      setOtpBanner(res.demoOtp ? `${baseMsg} • Demo OTP: ${res.demoOtp}` : baseMsg);
+      if (res.demoOtp && !channels.length) {
+        setOtpDigits(String(res.demoOtp).slice(0, 4).split(''));
+      }
       setAuthStep('otp');
     } catch (err) {
       setError(err.message);
