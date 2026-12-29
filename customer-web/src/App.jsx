@@ -86,6 +86,8 @@ export default function App() {
   const [profileOtpNote, setProfileOtpNote] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [razorpayData, setRazorpayData] = useState(null);
+  const [razorpayStatus, setRazorpayStatus] = useState('pending');
   const [chatMessages, setChatMessages] = useState([]);
   const [chatInput, setChatInput] = useState('');
   const [activePlaceField, setActivePlaceField] = useState('pickup');
@@ -274,6 +276,11 @@ export default function App() {
         setDriverNotifyNote(payload?.message || 'No drivers found nearby. Tap Retry to search again.');
       }
     });
+    socket.on('trip:payment_updated', (payload) => {
+      if (payload?.paymentStatus) {
+        setRazorpayStatus(payload.paymentStatus);
+      }
+    });
     const timer = setInterval(refreshAll, 5000);
     return () => {
       clearInterval(timer);
@@ -313,6 +320,25 @@ export default function App() {
       socket.disconnect();
     };
   }, [token, activeTrip?.id]);
+
+  useEffect(() => {
+    if (!token || !completedTrip?.id || paymentMethod === 'cash') {
+      setRazorpayData(null);
+      return undefined;
+    }
+    setRazorpayStatus(completedTrip.payment_status || 'pending');
+    apiRequest('/payments/razorpay/order', {
+      method: 'POST',
+      token,
+      body: { tripId: completedTrip.id },
+    })
+      .then((res) => {
+        if (res.alreadyPaid) setRazorpayStatus('paid');
+        else setRazorpayData(res);
+      })
+      .catch(() => {});
+    return undefined;
+  }, [token, completedTrip?.id, paymentMethod]);
 
   function handleOtpChange(idx, val) {
     const clean = val.replace(/\D/g, '').slice(-1);
@@ -1379,20 +1405,64 @@ export default function App() {
               <input type="radio" checked={paymentMethod === m} onChange={() => setPaymentMethod(m)} />
             </label>
           ))}
-          {paymentMethod === 'upi' && (() => {
-            const vpa = completedTrip.driver_upi_id || 'tnride@upi';
-            const upiUrl = `upi://pay?pa=${encodeURIComponent(vpa)}&pn=${encodeURIComponent('TN Ride')}&am=${Number(totalPayable).toFixed(2)}&cu=INR&tn=${encodeURIComponent(`TN Ride ${completedTrip.id?.slice(0, 8) || ''}`)}`;
-            const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(upiUrl)}`;
-            return (
-              <div style={{ textAlign: 'center', padding: 12, borderRadius: 12, background: '#fffbeb', border: '1px solid #fde68a', display: 'grid', gap: 8, justifyItems: 'center' }}>
-                <div style={{ fontWeight: 800, fontSize: 12 }}>Scan & Pay ₹{totalPayable} via UPI</div>
-                <img src={qrUrl} alt="UPI QR Code" width={150} height={150} style={{ borderRadius: 10, background: '#fff', padding: 4 }} />
-                <a href={upiUrl} className="tn-btn-outline" style={{ textDecoration: 'none', width: 'auto', padding: '6px 14px', fontSize: 12 }}>
-                  Open UPI App ({vpa})
-                </a>
+          {paymentMethod !== 'cash' && (
+            <div style={{ textAlign: 'center', padding: 12, borderRadius: 12, background: '#fffbeb', border: '1px solid #fde68a', display: 'grid', gap: 8, justifyItems: 'center' }}>
+              <div style={{ fontWeight: 800, fontSize: 12 }}>
+                Razorpay Online / UPI Payment • Status:{' '}
+                <span style={{ color: razorpayStatus === 'paid' ? '#16a34a' : razorpayStatus === 'failed' ? '#dc2626' : '#b45309' }}>
+                  {String(razorpayStatus || 'pending').toUpperCase()}
+                </span>
               </div>
-            );
-          })()}
+              {razorpayData?.qr?.image_url && razorpayStatus !== 'paid' && (
+                <img src={razorpayData.qr.image_url} alt="Razorpay UPI QR" width={150} height={150} style={{ borderRadius: 10, background: '#fff', padding: 4 }} />
+              )}
+              {razorpayStatus !== 'paid' && razorpayData?.order && (
+                <button
+                  type="button"
+                  className="tn-btn-outline"
+                  style={{ width: 'auto', padding: '7px 14px', fontSize: 12 }}
+                  onClick={() => {
+                    if (razorpayData.demoMode) {
+                      setNotice('Razorpay live keys not set; configure RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET for live checkout.');
+                      return;
+                    }
+                    const openCheckout = () => {
+                      const rzp = new window.Razorpay({
+                        key: razorpayData.keyId,
+                        amount: razorpayData.amountPaise,
+                        currency: 'INR',
+                        name: 'TN Ride',
+                        description: `Trip ${completedTrip.id?.slice(0, 8) || ''}`,
+                        order_id: razorpayData.order.id,
+                        prefill: razorpayData.prefill,
+                        handler: async (resp) => {
+                          try {
+                            await apiRequest('/payments/razorpay/verify', {
+                              method: 'POST',
+                              token,
+                              body: { tripId: completedTrip.id, ...resp },
+                            });
+                            setRazorpayStatus('paid');
+                            setNotice('Payment verified via Razorpay!');
+                          } catch (err) {
+                            setError(err.message);
+                          }
+                        },
+                      });
+                      rzp.open();
+                    };
+                    if (window.Razorpay) return openCheckout();
+                    const sEl = document.createElement('script');
+                    sEl.src = 'https://checkout.razorpay.com/v1/checkout.js';
+                    sEl.onload = openCheckout;
+                    document.head.appendChild(sEl);
+                  }}
+                >
+                  Pay ₹{razorpayData.amount} via Razorpay
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         <button type="button" onClick={() => openInvoice(completedTrip.id)} className="tn-btn-outline">

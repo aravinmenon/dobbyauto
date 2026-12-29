@@ -33,6 +33,9 @@ const env = {
     .filter((n) => Number.isFinite(n) && n > 0),
   dispatchRoundSeconds: Math.max(1, Number(process.env.DISPATCH_ROUND_SECONDS || 15)),
   driverLocationMaxAgeSeconds: Math.max(10, Number(process.env.DRIVER_LOCATION_MAX_AGE_SECONDS || 180)),
+  razorpayKeyId: process.env.RAZORPAY_KEY_ID || '',
+  razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET || '',
+  razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
 };
 
 if (env.nodeEnv === 'production' && env.jwtSecret.length < 32) {

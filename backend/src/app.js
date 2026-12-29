@@ -12,6 +12,7 @@ const driverRoutes = require('./routes/driver');
 const adminRoutes = require('./routes/admin');
 const notifyRoutes = require('./routes/notify');
 const placesRoutes = require('./routes/places');
+const paymentsRoutes = require('./routes/payments');
 const { LANDMARKS } = require('./config/landmarks');
 const { providerStatus } = require('./services/notifyService');
 const catalogService = require('./services/catalogService');
@@ -34,7 +35,16 @@ app.use(
     origin: env.corsOrigin === '*' ? '*' : env.corsOrigin.split(','),
   })
 );
-app.use(express.json({ limit: '1mb' }));
+app.use(
+  express.json({
+    limit: '1mb',
+    verify: (req, _res, buf) => {
+      if (req.originalUrl && req.originalUrl.includes('/payments/razorpay/webhook')) {
+        req.rawBody = buf;
+      }
+    },
+  })
+);
 
 // Basic rate limiting to protect your single VPS
 app.use(
@@ -101,6 +111,7 @@ app.get('/ads', (_req, res) => {
 app.use('/ads/creatives', express.static(path.join(__dirname, '..', 'ads')));
 
 app.use('/api/v1/places', placesRoutes);
+app.use('/api/v1/payments', paymentsRoutes);
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/trips', tripRoutes);
 app.use('/api/v1/driver', driverRoutes);

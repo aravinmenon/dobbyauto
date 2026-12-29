@@ -170,11 +170,11 @@ test('End-to-end ride lifecycle: book -> accept -> arrived -> OTP start -> compl
   assert.equal(start.status, 200);
   assert.equal(start.data.trip.status, 'started');
 
-  // 10. Complete ride & collect UPI
+  // 10. Complete ride & collect CASH (online/UPI requires server-verified Razorpay payment)
   const complete = await api(`/api/v1/driver/trips/${trip.id}/complete`, {
     method: 'POST',
     token: drvToken,
-    body: { paymentMethod: 'upi' },
+    body: { paymentMethod: 'cash' },
   });
   assert.equal(complete.status, 200);
   assert.equal(complete.data.trip.status, 'completed');

@@ -419,7 +419,7 @@ router.post('/trips/:id/complete', async (req, res, next) => {
              final_fare = $1,
              commission_amount = $2,
              payment_method = $3,
-             payment_status = 'paid',
+             payment_status = CASE WHEN $3 = 'cash' OR payment_status = 'paid' THEN 'paid' ELSE 'pending' END,
              completed_at = NOW()
          WHERE id = $4
          RETURNING *`,
@@ -445,7 +445,7 @@ router.post('/trips/:id/complete', async (req, res, next) => {
         customerId: trip.customer_id,
         amount: finalFare,
         method: parsed.data.paymentMethod,
-        status: 'paid',
+        status: parsed.data.paymentMethod === 'cash' || updatedTrip.rows[0]?.payment_status === 'paid' ? 'paid' : 'pending',
       });
       await catalogService.recordStatus({
         tripId: trip.id,

@@ -882,6 +882,49 @@ async function demoQuery(text, params = []) {
   if (sql.startsWith('SELECT * FROM trips WHERE id = $1 AND driver_id = $2')) {
     return { rows: state.trips.filter((t) => t.id === params[0] && t.driver_id === params[1]) };
   }
+  if (sql.startsWith('SELECT * FROM payments WHERE trip_id = $1')) {
+    return { rows: (state.payments || []).filter((p) => p.trip_id === params[0]) };
+  }
+  if (sql.startsWith('SELECT * FROM payments WHERE razorpay_order_id = $1')) {
+    return { rows: (state.payments || []).filter((p) => p.razorpay_order_id === params[0]) };
+  }
+  if (sql.startsWith('SELECT * FROM payments WHERE razorpay_qr_id = $1')) {
+    return { rows: (state.payments || []).filter((p) => p.razorpay_qr_id === params[0]) };
+  }
+  if (sql.startsWith('SELECT * FROM payments WHERE webhook_event_id = $1')) {
+    return { rows: (state.payments || []).filter((p) => p.webhook_event_id === params[0]) };
+  }
+  if (sql.startsWith('SELECT * FROM payments WHERE razorpay_payment_id = $1')) {
+    return { rows: (state.payments || []).filter((p) => p.razorpay_payment_id === params[0]) };
+  }
+  if (sql.startsWith('UPDATE payments SET razorpay_order_id = $1, razorpay_qr_id = $2, qr_image_url = $3, amount = $4, status = $5, updated_at = NOW() WHERE trip_id = $6')) {
+    const p = (state.payments || []).find((x) => x.trip_id === params[5]);
+    if (!p) return { rows: [] };
+    p.razorpay_order_id = params[0];
+    p.razorpay_qr_id = params[1];
+    p.qr_image_url = params[2];
+    p.amount = params[3];
+    p.status = params[4];
+    p.updated_at = nowIso();
+    return { rows: [p] };
+  }
+  if (sql.startsWith('UPDATE payments SET status = $1, razorpay_payment_id = COALESCE($2, razorpay_payment_id), razorpay_signature = COALESCE($3, razorpay_signature), webhook_event_id = COALESCE($4, webhook_event_id), failure_reason = $5, updated_at = NOW() WHERE trip_id = $6')) {
+    const p = (state.payments || []).find((x) => x.trip_id === params[5]);
+    if (!p) return { rows: [] };
+    p.status = params[0];
+    if (params[1]) p.razorpay_payment_id = params[1];
+    if (params[2]) p.razorpay_signature = params[2];
+    if (params[3]) p.webhook_event_id = params[3];
+    p.failure_reason = params[4] || null;
+    p.updated_at = nowIso();
+    return { rows: [p] };
+  }
+  if (sql.startsWith('UPDATE trips SET payment_status = $1 WHERE id = $2')) {
+    const t = state.trips.find((x) => x.id === params[1]);
+    if (!t) return { rows: [] };
+    t.payment_status = params[0];
+    return { rows: [t] };
+  }
   if (sql.startsWith('SELECT * FROM trips WHERE id = $1')) {
     return { rows: state.trips.filter((t) => t.id === params[0]) };
   }
@@ -958,7 +1001,7 @@ async function demoQuery(text, params = []) {
     t.final_fare = Number(params[0]).toFixed(2);
     t.commission_amount = Number(params[1]).toFixed(2);
     t.payment_method = params[2];
-    t.payment_status = 'paid';
+    t.payment_status = params[2] === 'cash' ? 'paid' : (t.payment_status === 'paid' ? 'paid' : 'pending');
     t.completed_at = nowIso();
     return { rows: [t] };
   }
