@@ -5,6 +5,14 @@ import { apiRequest, SOCKET_URL, apkDownloadUrl, setupSocialUrl, adsWatchUrl, wh
 import { STRINGS } from './i18n';
 import { SocialLinks } from './components/SocialLinks';
 import { BusinessAds } from './components/BusinessAds';
+import { TN_DISTRICTS } from './data/tnDistricts';
+
+function formatTripDate(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+}
 
 function playAlertBeep(ctx) {
   if (!ctx) return;
@@ -63,9 +71,12 @@ export default function App() {
   const [socialPrompt, setSocialPrompt] = useState(null);
   const [businessAds, setBusinessAds] = useState([]);
   const [token, setToken] = useState(() => localStorage.getItem('dobby_drv_token') || '');
-  const [tab, setTab] = useState('home'); // home | requests | trips | earnings | history | profile
+  const [tab, setTab] = useState('home'); // home | requests | trips | earnings | history | settings | tour | profile
   const [tripHistory, setTripHistory] = useState([]);
   const [historyFilter, setHistoryFilter] = useState('all');
+  const [tourQuery, setTourQuery] = useState('');
+  const [profileEditing, setProfileEditing] = useState(false);
+  const [driverMode, setDriverMode] = useState('available');
 
   const [user, setUser] = useState(null);
   const [driver, setDriver] = useState(null);
@@ -776,40 +787,21 @@ export default function App() {
     <div className="shell">
       <div className="main-scroll">
         {/* Top Bar */}
-        <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#171717', color: '#fff' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <img src="tn-ride-logo.png" alt="TN RIDE" style={{ width: 46, height: 46, borderRadius: 10, objectFit: 'contain', background: '#fff', padding: 2 }} />
+            <img src="tn-ride-logo.png" alt="TN RIDE" style={{ width: 52, height: 52, borderRadius: 12, objectFit: 'contain', background: '#fff', padding: 2, border: '1px solid #fde68a' }} />
             <div>
-              <div style={{ fontWeight: 900, fontSize: 17, color: '#FFD000' }}>{s.title}</div>
-              <div style={{ fontSize: 12, color: '#d1d5db' }}>{user?.name || 'Partner'} • {driver?.vehicle_number || 'Setup vehicle'}</div>
+              <div style={{ fontWeight: 900, fontSize: 18 }}>TN <span style={{ color: '#EAB308', fontStyle: 'italic' }}>RIDE</span></div>
+              <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1, color: '#6b7280' }}>TAMIL NADU TRAVEL BOOKING</div>
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <button
-              onClick={() => {
-                const next = lang === 'ta' ? 'en' : 'ta';
-                setLang(next);
-                localStorage.setItem('dobby_drv_lang', next);
-              }}
-              style={{ border: '1px solid #4b5563', background: 'transparent', color: '#fff', borderRadius: 999, padding: '4px 9px', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
-            >
-              {lang === 'ta' ? 'EN' : 'தமிழ்'}
-            </button>
-            <button
-              onClick={toggleOnline}
-              style={{
-                border: 'none',
-                borderRadius: 999,
-                padding: '7px 14px',
-                fontWeight: 800,
-                fontSize: 12,
-                cursor: 'pointer',
-                background: driver?.is_online ? '#22c55e' : '#ef4444',
-                color: '#fff',
-              }}
-            >
-              {driver?.is_online ? s.online : s.offline}
-            </button>
+          <div style={{ textAlign: 'right' }}>
+            <div style={{ fontWeight: 900, fontSize: 22 }}>
+              {tab === 'settings' ? 'Settings' : tab === 'profile' ? 'Profile' : tab === 'history' ? 'My History' : tab === 'tour' ? 'One Day Tour' : (user?.name || 'Driver')}
+            </div>
+            <div style={{ fontSize: 11, color: '#6b7280', fontWeight: 700 }}>
+              {tab === 'settings' ? 'v3.0' : tab === 'history' ? 'Track your past trips' : `${driver?.vehicle_number || 'Setup vehicle'}`}
+            </div>
           </div>
         </div>
 
@@ -825,6 +817,14 @@ export default function App() {
         {/* TAB 1: HOME DASHBOARD */}
         {tab === 'home' && (
           <div style={{ display: 'grid', gap: 12 }}>
+            <button
+              type="button"
+              className="btn"
+              onClick={toggleOnline}
+              style={{ background: driver?.is_online ? '#22c55e' : '#ef4444', color: '#fff' }}
+            >
+              {driver?.is_online ? s.online : s.offline}
+            </button>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               <div className="card" style={{ background: '#FFD000', color: '#171717' }}>
                 <div style={{ fontSize: 11, fontWeight: 700 }}>{s.today}</div>
@@ -1099,7 +1099,6 @@ export default function App() {
 
         {tab === 'history' && (
           <div style={{ display: 'grid', gap: 12 }}>
-            <h3 style={{ margin: 0 }}>My History</h3>
             <div style={{ display: 'flex', gap: 8 }}>
               {['all', 'completed', 'cancelled'].map((id) => (
                 <button
@@ -1121,8 +1120,9 @@ export default function App() {
               <div style={{ textAlign: 'right' }}>
                 <div style={{ fontSize: 12, color: '#d1d5db' }}>Total Earnings</div>
                 <div style={{ fontSize: 22, fontWeight: 900, color: '#FFD000' }}>
-                  ₹{tripHistory.filter((t) => t.status === 'completed').reduce((sum, t) => sum + Number(t.final_fare || t.estimated_fare || 0), 0)}
+                  ₹{tripHistory.filter((t) => t.status === 'completed').reduce((sum, t) => sum + Number(t.final_fare || t.estimated_fare || 0), 0).toLocaleString('en-IN')}
                 </div>
+                <div style={{ fontSize: 11, color: '#d1d5db' }}>for driver {user?.name || 'TN RIDE'}</div>
               </div>
             </div>
             {tripHistory.filter((t) => historyFilter === 'all' || t.status === historyFilter).length === 0 ? (
@@ -1131,48 +1131,129 @@ export default function App() {
               tripHistory
                 .filter((t) => historyFilter === 'all' || t.status === historyFilter)
                 .map((t) => (
-                  <div key={t.id} className="card" style={{ display: 'grid', gap: 4 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800 }}>
-                      <span>{t.pickup_address} → {t.drop_address}</span>
-                      <span>₹{t.final_fare || t.estimated_fare}</span>
+                  <div key={t.id} className="card" style={{ display: 'grid', gap: 8 }}>
+                    <div style={{ fontSize: 12, fontWeight: 800, color: '#6b7280' }}>{formatTripDate(t.created_at || t.completed_at)}</div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                      <div style={{ display: 'grid', gap: 6, fontSize: 13 }}>
+                        <div><b>{t.pickup_address}</b><div style={{ color: '#6b7280' }}>{vehicleModel || t.vehicle_type || 'Car'}</div></div>
+                        <div><b>{t.drop_address}</b><div style={{ color: '#6b7280' }}>{vehicleNumber || t.vehicle_number || ''}</div></div>
+                      </div>
+                      <div style={{ textAlign: 'right' }}>
+                        <div style={{ fontWeight: 900 }}>₹{t.final_fare || t.estimated_fare}</div>
+                        <span style={{ background: t.status === 'cancelled' ? '#fee2e2' : '#dcfce7', color: t.status === 'cancelled' ? '#991b1b' : '#166534', padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 800 }}>{t.status}</span>
+                      </div>
                     </div>
-                    <div style={{ fontSize: 12, color: '#6b7280' }}>{String(t.status || '').toUpperCase()} • {t.estimated_km || '-'} km</div>
+                    <div style={{ fontSize: 11, color: '#6b7280' }}>Trip ID: {String(t.id).slice(0, 8).toUpperCase()} • {t.estimated_km || '-'} km{t.status === 'cancelled' ? ' • Cancelled by driver' : ''}</div>
                   </div>
                 ))
             )}
           </div>
         )}
 
+        {tab === 'settings' && (
+          <div style={{ display: 'grid', gap: 12 }}>
+            <div className="drv-settings-group">
+              <button type="button" className="drv-settings-row" onClick={() => { setProfileEditing(true); setTab('profile'); }}>
+                <div><b>Edit Profile</b><span>Manage your personal details</span></div>
+              </button>
+              <button type="button" className="drv-settings-row" onClick={() => { setProfileEditing(true); setTab('profile'); }}>
+                <div><b>My Vehicles</b><span>{vehicleModel || vehicleType} • {vehicleNumber || 'Add vehicle number'}</span></div>
+              </button>
+              <button type="button" className="drv-settings-row" onClick={() => { setProfileEditing(true); setTab('profile'); }}>
+                <div><b>Documents</b><span>Licence, RC, Insurance</span></div>
+              </button>
+              <button type="button" className="drv-settings-row" onClick={() => setTab('home')}>
+                <div><b>TN RIDE Wallet Balance</b><span>Available earnings</span></div>
+                <b>₹{earningsData?.walletBalance ?? driver?.wallet_balance ?? '0.00'}</b>
+              </button>
+              <button type="button" className="drv-settings-row" onClick={() => setTab('tour')}>
+                <div><b>Outstation Districts</b><span>Choose districts for 1 Day Tour trips</span></div>
+              </button>
+              <button type="button" className="drv-settings-row" onClick={() => setTab('history')}>
+                <div><b>My Trips</b><span>Download trip invoices</span></div>
+              </button>
+              <a href="tel:112" className="drv-settings-row" style={{ textDecoration: 'none', color: 'inherit' }}>
+                <div><b>SOS Emergency Button</b><span>Call 112 for urgent help</span></div>
+              </a>
+            </div>
+            <button type="button" className="btn danger" onClick={logout}>{s.logout}</button>
+          </div>
+        )}
+
+        {tab === 'tour' && (
+          <div style={{ display: 'grid', gap: 12 }}>
+            <input className="input" value={tourQuery} onChange={(e) => setTourQuery(e.target.value)} placeholder="Search district" />
+            <div className="card" style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: 13 }}>
+              <span>All Districts</span>
+              <span>38 / 38 Districts Available</span>
+            </div>
+            <div className="drv-tour-grid">
+              {TN_DISTRICTS.filter((d) => {
+                const q = tourQuery.trim().toLowerCase();
+                if (!q) return true;
+                return d.name.toLowerCase().includes(q) || d.nameTa.includes(tourQuery.trim()) || d.tagline.toLowerCase().includes(q);
+              }).map((district) => (
+                <div key={district.id} className="drv-tour-card">
+                  <img src={district.photo} alt={district.name} />
+                  <div style={{ padding: 10, display: 'grid', gap: 6 }}>
+                    <div style={{ fontWeight: 900 }}>{lang === 'ta' ? district.nameTa : district.name}</div>
+                    <div style={{ fontSize: 11, color: '#6b7280' }}>{district.tagline}</div>
+                    <button type="button" className="btn gold" style={{ padding: '8px 10px', fontSize: 12 }} onClick={() => { setDriverMode('outstation'); setTab('home'); setNote(`1 Day Tour district: ${district.name}`); }}>
+                      1 Day Tour
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* TAB 5: PROFILE & KYC DOCUMENTS */}
         {tab === 'profile' && (
           <div style={{ display: 'grid', gap: 12 }}>
-            <div className="card" style={{ display: 'grid', justifyItems: 'center', gap: 8, textAlign: 'center' }}>
-              <img src="tn-ride-logo.png" alt="TN RIDE" style={{ width: 92, height: 92, objectFit: 'contain' }} />
-              <div style={{ fontWeight: 900, fontSize: 22 }}>{user?.name || 'Driver'}</div>
-              <div style={{ fontSize: 13, color: '#6b7280' }}>+91 {user?.phone || phone}</div>
-              <div style={{ background: '#111827', color: '#fff', borderRadius: 999, padding: '4px 10px', fontSize: 12, fontWeight: 800 }}>
-                ★ {driver?.rating || '4.8'} · Driver
+            <div style={{ display: 'grid', justifyItems: 'center', gap: 8, textAlign: 'center' }}>
+              <div style={{ width: 96, height: 96, borderRadius: '50%', border: '3px solid #facc15', overflow: 'hidden', display: 'grid', placeItems: 'center', background: '#fef08a', fontWeight: 900, fontSize: 32 }}>
+                {(user?.name || 'D')[0].toUpperCase()}
               </div>
+              <div style={{ fontWeight: 900, fontSize: 26 }}>{user?.name || 'Driver'}</div>
+              <div style={{ fontSize: 13, color: '#6b7280' }}>+91 {user?.phone || phone}</div>
+              <div style={{ fontSize: 13, fontWeight: 800 }}>★ {driver?.rating_avg || driver?.rating || '4.8'} · Driver Since 2023</div>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              <button type="button" className="btn outline" onClick={() => { window.location.href = window.location.origin; }}>I am a Customer</button>
-              <button type="button" className="btn dark">I am a Driver</button>
+            <div className="card" style={{ display: 'grid', gap: 8 }}>
+              <div style={{ fontWeight: 800 }}>I am</div>
+              <div className="drv-role-toggle">
+                <button type="button" onClick={() => { window.location.href = window.location.origin; }}>Customer</button>
+                <button type="button" className="active">Driver</button>
+              </div>
             </div>
             <div className="card" style={{ display: 'grid', gap: 8 }}>
               <div style={{ fontWeight: 800 }}>Driver Status</div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <div style={{ fontSize: 12, color: '#6b7280' }}>Manage your availability</div>
+              <div className="drv-status-grid">
                 {[
-                  { id: 'available', label: 'Available', active: Boolean(driver?.is_online) && !activeTrip },
+                  { id: 'available', label: 'Available', active: Boolean(driver?.is_online) && !activeTrip && driverMode !== 'outstation' },
                   { id: 'ontrip', label: 'On Trip', active: Boolean(activeTrip) },
+                  { id: 'outstation', label: 'Outstation', active: driverMode === 'outstation' && Boolean(driver?.is_online) && !activeTrip },
                   { id: 'offline', label: 'Offline', active: !driver?.is_online },
                 ].map((item) => (
                   <button
                     key={item.id}
                     type="button"
-                    className={`btn ${item.active ? 'dark' : 'outline'}`}
+                    className={item.active ? 'active' : ''}
                     onClick={() => {
-                      if (item.id === 'available' && !driver?.is_online) toggleOnline();
-                      if (item.id === 'offline' && driver?.is_online) toggleOnline();
+                      if (item.id === 'available') {
+                        setDriverMode('available');
+                        if (!driver?.is_online) toggleOnline();
+                      }
+                      if (item.id === 'outstation') {
+                        setDriverMode('outstation');
+                        if (!driver?.is_online) toggleOnline();
+                      }
+                      if (item.id === 'offline' && driver?.is_online) {
+                        setDriverMode('offline');
+                        toggleOnline();
+                      }
+                      if (item.id === 'ontrip') setTab('trips');
                     }}
                   >
                     {item.label}
@@ -1180,12 +1261,19 @@ export default function App() {
                 ))}
               </div>
             </div>
-            <div className="card" style={{ display: 'grid', gap: 6 }}>
-              <div style={{ fontWeight: 800 }}>Vehicle Details</div>
-              <div>Vehicle: {vehicleModel || vehicleType}</div>
-              <div>Number: {vehicleNumber || 'Not set'}</div>
-              <div>Licence: {licenseNumber ? 'On file' : 'Add licence below'}</div>
+            <div className="card" style={{ display: 'grid', gridTemplateColumns: '88px 1fr auto', gap: 10, alignItems: 'center' }}>
+              <img src={`vehicles/${['mini', 'sedan', 'suv'].includes(vehicleType) ? 'sedan' : vehicleType === 'auto' ? 'auto' : 'tempo'}.jpg`} alt="Vehicle" style={{ width: 88, height: 58, objectFit: 'cover', borderRadius: 10 }} />
+              <div>
+                <div style={{ fontSize: 11, color: '#6b7280' }}>{vehicleType === 'auto' ? 'Auto' : ['tempo', 'van'].includes(vehicleType) ? 'Goods Vehicle' : 'Car'}</div>
+                <div style={{ fontWeight: 900 }}>{vehicleModel || vehicleType}</div>
+                <div style={{ fontSize: 12, marginTop: 4 }}>Vehicle Number {vehicleNumber || '---- ----'}</div>
+                <div style={{ fontSize: 12, color: licenseNumber ? '#16a34a' : '#b45309', fontWeight: 800 }}>{licenseNumber ? 'Licence Verified' : 'Add licence'}</div>
+              </div>
+              <button type="button" onClick={() => setProfileEditing(true)} style={{ border: 'none', background: 'transparent', fontSize: 20, cursor: 'pointer' }}>›</button>
             </div>
+            <button type="button" className="btn gold" onClick={() => setProfileEditing((v) => !v)}>Edit Profile</button>
+            {profileEditing && (
+            <>
             <h3 style={{ margin: 0 }}>{s.profile}</h3>
             {expiringDocs.length > 0 && (
               <div className="card" style={{ background: '#fef3c7', fontSize: 12, fontWeight: 700 }}>
@@ -1237,6 +1325,8 @@ export default function App() {
             <SocialLinks social={socialConfig} setupUrl={setupSocialUrl()} />
             <a href="tel:112" className="btn outline" style={{ textAlign: 'center', textDecoration: 'none' }}>{s.support} • 112</a>
             <button onClick={logout} className="btn danger">{s.logout}</button>
+            </>
+            )}
           </div>
         )}
       </div>
@@ -1286,13 +1376,14 @@ export default function App() {
       {/* Bottom Navigation (5 Tabs) */}
       <nav className="bottom-nav">
         {[
-          { id: 'home', label: s.home },
-          { id: 'requests', label: s.requests },
-          { id: 'trips', label: s.trips },
           { id: 'history', label: 'History' },
+          { id: 'settings', label: 'Settings' },
+          { id: 'home', label: s.home },
+          { id: 'tour', label: 'One Day Tour' },
           { id: 'profile', label: s.profile },
         ].map((item) => (
-          <button key={item.id} onClick={() => setTab(item.id)} className={`nav-btn ${tab === item.id ? 'active' : ''}`}>
+          <button key={item.id} onClick={() => setTab(item.id)} className={`nav-btn ${tab === item.id ? 'active' : ''} ${item.id === 'home' ? 'home-fab' : ''}`}>
+            {item.id === 'home' ? <span className="nav-home">⌂</span> : null}
             <span>{item.label}</span>
           </button>
         ))}

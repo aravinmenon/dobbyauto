@@ -16,7 +16,7 @@ body {
 }
 .main-scroll {
   flex: 1;
-  padding: 14px 16px 84px;
+  padding: 14px 16px 18px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -57,23 +57,24 @@ body {
   background: #fff;
 }
 .bottom-nav {
-  position: fixed;
+  position: sticky;
   bottom: 0;
   left: 0;
   right: 0;
   width: 100%;
   max-width: 100%;
-  background: #171717;
+  background: #ffffff;
   display: flex;
   justify-content: space-around;
+  align-items: flex-end;
   padding: 8px 4px 10px;
-  border-top: 2px solid #FFD000;
+  border-top: 1px solid #e5e7eb;
   z-index: 500;
 }
 .nav-btn {
   border: none;
   background: transparent;
-  color: #9ca3af;
+  color: #6b7280;
   font-size: 11px;
   font-weight: 700;
   display: flex;
@@ -81,7 +82,82 @@ body {
   align-items: center;
   gap: 3px;
   cursor: pointer;
+  min-width: 58px;
 }
 .nav-btn.active {
-  color: #FFD000;
+  color: #111827;
+  font-weight: 800;
 }
+.nav-btn.home-fab {
+  margin-top: -18px;
+}
+.nav-home {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #facc15;
+  color: #111827;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 8px 18px rgba(245, 158, 11, 0.35);
+  font-size: 20px;
+}
+.drv-status-grid,
+.drv-role-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.drv-role-toggle button,
+.drv-status-grid button {
+  border: 1px solid #e5e7eb;
+  background: #fff;
+  border-radius: 14px;
+  padding: 14px 8px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.drv-role-toggle button.active,
+.drv-status-grid button.active {
+  background: #111827;
+  color: #fff;
+  border-color: #111827;
+}
+.drv-tour-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.drv-tour-card {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  overflow: hidden;
+}
+.drv-tour-card img {
+  width: 100%;
+  height: 92px;
+  object-fit: cover;
+  display: block;
+}
+.drv-settings-group {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  overflow: hidden;
+}
+.drv-settings-row {
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid #f3f4f6;
+  background: #fff;
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.drv-settings-row:last-child { border-bottom: none; }
+.drv-settings-row b { display: block; font-size: 13px; }
+.drv-settings-row span { display: block; font-size: 11px; color: #6b7280; }

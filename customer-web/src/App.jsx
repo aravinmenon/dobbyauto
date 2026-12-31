@@ -49,6 +49,15 @@ const HOME_VEHICLES = [
   { id: 'tempo', label: 'Goods Vehicle', photo: 'tempo' },
 ];
 
+const POPULAR_CITY_IDS = ['chennai', 'coimbatore', 'madurai', 'tiruchirappalli', 'salem'];
+
+function formatTripDate(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
 const BOOKING_TYPES = [
   { id: 'local', label: 'Local Ride' },
   { id: 'outstation', label: 'Outstation' },
@@ -147,6 +156,11 @@ export default function App() {
   const [showMoreRideOptions, setShowMoreRideOptions] = useState(false);
   const [historyFilter, setHistoryFilter] = useState('all');
   const [tourQuery, setTourQuery] = useState('');
+  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('dobby_dark') === '1');
+  const [notifyOn, setNotifyOn] = useState(() => localStorage.getItem('dobby_notify') !== '0');
+  const [locationOn, setLocationOn] = useState(() => localStorage.getItem('dobby_location') !== '0');
+  const [liveShareOn, setLiveShareOn] = useState(() => localStorage.getItem('dobby_liveshare') !== '0');
+  const [profileEditing, setProfileEditing] = useState(false);
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [notifications, setNotifications] = useState([]);
@@ -207,6 +221,13 @@ export default function App() {
     const t = setTimeout(() => setShowSplash(false), 900);
     return () => clearTimeout(t);
   }, []);
+
+  useEffect(() => {
+    localStorage.setItem('dobby_dark', darkMode ? '1' : '0');
+    localStorage.setItem('dobby_notify', notifyOn ? '1' : '0');
+    localStorage.setItem('dobby_location', locationOn ? '1' : '0');
+    localStorage.setItem('dobby_liveshare', liveShareOn ? '1' : '0');
+  }, [darkMode, notifyOn, locationOn, liveShareOn]);
 
   useEffect(() => {
     apiRequest('/landmarks')
@@ -1518,14 +1539,18 @@ export default function App() {
   }
 
   return (
-    <div className="tn-shell">
+    <div className={`tn-shell${darkMode ? ' dark' : ''}`}>
       {/* Header */}
       <header style={{ padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', maxWidth: 1200, width: '100%', margin: '0 auto' }}>
         <TnRideLogo compact />
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           {navTab !== 'home' && (
-            <div style={{ fontWeight: 900, fontSize: 16, marginRight: 4 }}>
-              {navTab === 'settings' ? s.navSettings : navTab === 'profile' ? s.navProfile : navTab === 'history' ? s.navHistory : navTab === 'tour' ? s.navTour : ''}
+            <div style={{ textAlign: 'right', marginRight: 4 }}>
+              <div className="tn-page-title">
+                {navTab === 'settings' ? s.navSettings : navTab === 'profile' ? s.navProfile : navTab === 'history' ? (s.navHistoryTitle || 'My History') : navTab === 'tour' ? s.navTour : ''}
+              </div>
+              {navTab === 'settings' && <div className="tn-page-sub">v3.0</div>}
+              {navTab === 'history' && <div className="tn-page-sub">{s.navHistorySub || 'Track your past trips'}</div>}
             </div>
           )}
           <button
@@ -2222,18 +2247,16 @@ export default function App() {
                       </button>
                     </div>
                     <div className="tn-city-row">
-                      {(homeData.cities?.length ? homeData.cities : landmarks).slice(0, 8).map((city) => {
-                        const label = lang === 'ta' ? (city.nameTa || city.name || city.nameEn) : (city.name || city.nameEn);
+                      {POPULAR_CITY_IDS.map((id) => TN_DISTRICTS.find((city) => city.id === id)).filter(Boolean).map((city) => {
+                        const label = city.id === 'tiruchirappalli' ? (lang === 'ta' ? 'திருச்சி' : 'Trichy') : (lang === 'ta' ? city.nameTa : city.name);
                         return (
                           <button
                             key={city.id}
                             className="tn-city-card"
                             onClick={() => setDrop({ lat: city.lat, lng: city.lng, address: label })}
                           >
-                            <div className="tn-city-photo" style={{ background: city.color || '#fef3c7' }}>
-                              {String(label).slice(0, 2).toUpperCase()}
-                            </div>
-                            <div style={{ fontSize: 12, fontWeight: 800 }}>{String(label).split(' ')[0]}</div>
+                            <img className="tn-city-photo" src={city.photo} alt={label} />
+                            <div style={{ fontSize: 12, fontWeight: 800 }}>{label}</div>
                           </button>
                         );
                       })}
@@ -2410,17 +2433,27 @@ export default function App() {
                     return ['completed', 'cancelled'].includes(t.status);
                   })
               ).map((t) => (
-                <div key={t.id} className="tn-card" style={{ display: 'grid', gap: 8 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div>
-                      <div style={{ fontWeight: 800, fontSize: 13 }}>{t.pickup_address} → {t.drop_address}</div>
-                      <div style={{ fontSize: 11, color: '#6b7280' }}>{t.vehicle_type?.toUpperCase()} • {t.trip_type?.toUpperCase()} • {t.estimated_km} km</div>
+                <div key={t.id} className="tn-card tn-history-card">
+                  <div style={{ fontSize: 12, fontWeight: 800, color: '#6b7280' }}>{formatTripDate(t.created_at || t.completed_at)}</div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                    <div className="tn-history-route">
+                      <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#facc15', marginTop: 4 }} />
+                      <div>
+                        <div style={{ fontWeight: 800 }}>{t.pickup_address}</div>
+                        <div style={{ color: '#6b7280' }}>{t.vehicle_type?.toUpperCase()} {t.vehicle_number || ''}</div>
+                      </div>
+                      <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#111827', marginTop: 4 }} />
+                      <div>
+                        <div style={{ fontWeight: 800 }}>{t.drop_address}</div>
+                        <div style={{ color: '#6b7280' }}>{t.driver_name || 'TN RIDE'} • {t.estimated_km} km</div>
+                      </div>
                     </div>
                     <div style={{ textAlign: 'right' }}>
-                      <div style={{ fontWeight: 900, fontSize: 15 }}>₹{t.final_fare || t.estimated_fare}</div>
+                      <div style={{ fontWeight: 900, fontSize: 16 }}>₹{t.final_fare || t.estimated_fare}</div>
                       <span style={{ background: t.status === 'cancelled' ? '#fee2e2' : '#dcfce7', color: t.status === 'cancelled' ? '#991b1b' : '#166534', padding: '2px 7px', borderRadius: 999, fontSize: 10, fontWeight: 700 }}>{t.status}</span>
                     </div>
                   </div>
+                  <div style={{ fontSize: 11, color: '#6b7280' }}>Trip ID: {String(t.id).slice(0, 8).toUpperCase()} • {t.estimated_km} km</div>
                   <button type="button" onClick={() => openInvoice(t.id)} className="tn-btn-outline" style={{ padding: '6px 10px', fontSize: 11, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
                     <FileText size={13} /> View / Download Invoice
                   </button>
@@ -2477,6 +2510,19 @@ export default function App() {
               <button type="button" onClick={() => { window.location.href = `${window.location.origin}/driver`; }}>{s.iamDriver}</button>
             </div>
 
+            <div className="tn-card" style={{ display: 'grid', gap: 8 }}>
+              <div style={{ fontWeight: 800, fontSize: 14 }}>Customer Details</div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}><span>Full Name</span><b>{user?.name || name}</b></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}><span>Phone</span><b>+91 {user?.phone || phone}</b></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}><span>Total Rides</span><b>{completedCount} Rides Completed</b></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}><span>Favourite Route</span><b>{user?.home_address && user?.work_address ? 'Home -> Office' : 'Not saved'}</b></div>
+            </div>
+            <button type="button" className="tn-btn-gold" onClick={() => setProfileEditing((v) => !v)}>
+              {s.editProfile}
+            </button>
+
+            {profileEditing && (
+            <>
             <div className="tn-card" style={{ display: 'grid', gap: 10 }}>
               <div style={{ fontWeight: 800, fontSize: 14 }}>Personal Details</div>
               <label style={{ fontSize: 12, fontWeight: 700 }}>
@@ -2641,53 +2687,94 @@ export default function App() {
                 <LogOut size={16} /> Logout
               </button>
             </div>
+            </>
+            )}
           </div>
         ) : navTab === 'settings' ? (
           <div style={{ display: 'grid', gap: 12 }}>
             <div className="tn-settings-label">ACCOUNT</div>
             <div className="tn-settings-group">
-              <button type="button" className="tn-settings-row" onClick={() => setNavTab('profile')}>
+              <button type="button" className="tn-settings-row" onClick={() => { setProfileEditing(true); setNavTab('profile'); }}>
                 <User size={18} />
                 <div><b>Edit Profile</b><span>Manage your personal details</span></div>
+              </button>
+              <button type="button" className="tn-settings-row" onClick={() => { window.location.href = `${window.location.origin}/driver`; }}>
+                <Car size={18} />
+                <div><b>My Vehicles</b><span>Add & manage your cars</span></div>
+              </button>
+              <button type="button" className="tn-settings-row" onClick={() => { window.location.href = `${window.location.origin}/driver`; }}>
+                <FileText size={18} />
+                <div><b>Documents</b><span>Licence, RC, Insurance</span></div>
+              </button>
+              <button type="button" className="tn-settings-row" onClick={() => setNavTab('home')}>
+                <Tag size={18} />
+                <div><b>Payment Methods</b><span>UPI, Cards & more</span></div>
               </button>
               <button type="button" className="tn-settings-row" onClick={() => setNavTab('profile')}>
                 <MapPin size={18} />
                 <div><b>Saved Addresses</b><span>Home, Work & others</span></div>
-              </button>
-              <button type="button" className="tn-settings-row" onClick={() => setNavTab('bookings')}>
-                <FileText size={18} />
-                <div><b>My Bookings</b><span>Upcoming and active rides</span></div>
               </button>
             </div>
             <div className="tn-settings-label">WALLET AND OFFERS</div>
             <div className="tn-settings-group">
               <button type="button" className="tn-settings-row" onClick={() => setNavTab('history')}>
                 <Tag size={18} />
-                <div><b>My Trips and spend</b><span>{completedCount} completed rides • ₹{totalSpent}</span></div>
+                <div><b>My Trips and spend</b><span>{completedCount} completed rides</span></div>
+                <b>₹{totalSpent}</b>
+              </button>
+              <button type="button" className="tn-settings-row" onClick={() => setNavTab('history')}>
+                <Star size={18} />
+                <div><b>Refer and Earn</b><span>Invite friends & earn rewards</span></div>
               </button>
               <button type="button" className="tn-settings-row" onClick={() => setNavTab('home')}>
-                <Star size={18} />
-                <div><b>Coupons and Offers</b><span>Apply a coupon on fare review</span></div>
+                <Tag size={18} />
+                <div><b>Coupons and Offers</b><span>{(homeData.coupons || []).length} available offers</span></div>
+              </button>
+              <button type="button" className="tn-settings-row" onClick={() => setNavTab('history')}>
+                <FileText size={18} />
+                <div><b>My Trips</b><span>Download trip invoices</span></div>
               </button>
             </div>
             <div className="tn-settings-label">PREFERENCES</div>
             <div className="tn-settings-group">
-              <button type="button" className="tn-settings-row" onClick={() => setShowNotifications(true)}>
+              <button type="button" className="tn-settings-row" onClick={() => { setNotifyOn((v) => !v); setShowNotifications(true); }}>
                 <Bell size={18} />
-                <div><b>Notifications</b><span>Trip updates and offers</span></div>
+                <div><b>Notifications</b><span>Trip updates & offers</span></div>
+                <span className={`tn-toggle${notifyOn ? ' on' : ''}`} />
               </button>
               <button type="button" className="tn-settings-row" onClick={() => switchLang(lang === 'ta' ? 'en' : 'ta')}>
                 <Settings size={18} />
                 <div><b>Language</b><span>{lang === 'ta' ? 'தமிழ்' : 'English'}</span></div>
               </button>
-              <button type="button" className="tn-settings-row" onClick={useMyLocation}>
+              <button type="button" className="tn-settings-row" onClick={() => setDarkMode((v) => !v)}>
+                <Settings size={18} />
+                <div><b>Dark Mode</b><span>Switch app appearance</span></div>
+                <span className={`tn-toggle${darkMode ? ' on' : ''}`} />
+              </button>
+              <button type="button" className="tn-settings-row" onClick={() => { setLocationOn(true); useMyLocation(); }}>
                 <MapPin size={18} />
-                <div><b>Location Permission</b><span>Use current pickup location</span></div>
+                <div><b>Location Permission</b><span>Manage permissions</span></div>
+                <span className={`tn-toggle${locationOn ? ' on' : ''}`} />
+              </button>
+            </div>
+            <div className="tn-settings-label">DRIVER OPTIONS</div>
+            <div className="tn-settings-group">
+              <button type="button" className="tn-settings-row" onClick={() => { window.location.href = `${window.location.origin}/driver`; }}>
+                <Car size={18} />
+                <div><b>Auto Accept Trips</b><span>Automatically accept new trips</span></div>
+              </button>
+              <button type="button" className="tn-settings-row" onClick={() => setNavTab('tour')}>
+                <MapIcon size={18} />
+                <div><b>Outstation Districts</b><span>Select 5 districts</span></div>
+              </button>
+              <button type="button" className="tn-settings-row" onClick={() => { window.location.href = `${window.location.origin}/driver`; }}>
+                <Star size={18} />
+                <div><b>Favorite Driver for Customer</b><span>Your preferred drivers</span></div>
               </button>
             </div>
             <div className="tn-settings-label">SUPPORT</div>
             <div className="tn-settings-group">
-              <button type="button" className="tn-settings-row" onClick={() => setNavTab('profile')}>
+              <button type="button" className="tn-settings-row" onClick={() => { setProfileEditing(true); setNavTab('profile'); }}>
                 <Phone size={18} />
                 <div><b>Emergency Contact</b><span>{emergencyContact || 'Add emergency contact'}</span></div>
               </button>
@@ -2714,15 +2801,41 @@ export default function App() {
                 <Share2 size={18} />
                 <div><b>Share App</b><span>Invite friends to TN RIDE</span></div>
               </button>
+              <button type="button" className="tn-settings-row" onClick={() => setNavTab('history')}>
+                <Star size={18} />
+                <div><b>Rate TN RIDE</b><span>Rate us on Play Store</span></div>
+              </button>
+              <button type="button" className="tn-settings-row" onClick={() => setNavTab('support')}>
+                <FileText size={18} />
+                <div><b>Privacy Policy</b><span>Read our privacy policy</span></div>
+              </button>
+              <button type="button" className="tn-settings-row" onClick={() => setNavTab('support')}>
+                <FileText size={18} />
+                <div><b>Terms and Conditions</b><span>Read our terms of use</span></div>
+              </button>
+              <div className="tn-settings-row">
+                <Settings size={18} />
+                <div><b>App Version</b><span>Version 3.0.0</span></div>
+                <b>3.0.0</b>
+              </div>
             </div>
             <div className="tn-settings-label">SAFETY AND PRIVACY</div>
             <div className="tn-settings-group">
               <a href="tel:112" className="tn-settings-row" style={{ textDecoration: 'none', color: 'inherit' }}>
                 <ShieldAlert size={18} color="#dc2626" />
-                <div><b>SOS Emergency Button</b><span>Call 112 for urgent help</span></div>
+                <div><b>SOS Emergency Button</b><span>Tap for instant help</span></div>
               </a>
+              <button type="button" className="tn-settings-row" onClick={() => setLiveShareOn((v) => !v)}>
+                <Share2 size={18} />
+                <div><b>Live Trip Sharing to Family</b><span>Share live location with family</span></div>
+                <span className={`tn-toggle${liveShareOn ? ' on' : ''}`} />
+              </button>
+              <button type="button" className="tn-settings-row" onClick={() => setNavTab('profile')}>
+                <User size={18} />
+                <div><b>Two Step Verification</b><span>Extra security for your account</span></div>
+              </button>
             </div>
-            <button type="button" className="tn-btn-outline" style={{ color: '#dc2626', borderColor: '#fecaca' }} onClick={handleLogout}>
+            <button type="button" className="tn-btn-outline" style={{ color: '#dc2626', borderColor: '#fecaca', background: '#fff1f2' }} onClick={handleLogout}>
               <LogOut size={16} /> Logout
             </button>
             <div style={{ textAlign: 'center', fontSize: 12, color: '#6b7280' }}>TN RIDE • Drive Safe, Travel Happy</div>
@@ -2745,7 +2858,9 @@ export default function App() {
                 return d.name.toLowerCase().includes(q) || d.nameTa.includes(tourQuery.trim()) || d.tagline.toLowerCase().includes(q);
               }).map((district) => (
                 <div key={district.id} className="tn-tour-card">
-                  <div className="thumb">{district.name.slice(0, 2).toUpperCase()}</div>
+                  <div className="thumb">
+                    {district.photo ? <img src={district.photo} alt={district.name} /> : district.name.slice(0, 2).toUpperCase()}
+                  </div>
                   <div style={{ padding: 10, display: 'grid', gap: 6 }}>
                     <div style={{ fontWeight: 900 }}>{lang === 'ta' ? district.nameTa : district.name}</div>
                     <div style={{ fontSize: 11, color: '#6b7280' }}>{district.tagline}</div>

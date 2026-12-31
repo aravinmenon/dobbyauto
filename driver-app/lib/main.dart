@@ -309,7 +309,7 @@ class _DriverRootPageState extends State<DriverRootPage> {
       ),
       body: _token.isEmpty
           ? _buildLogin(isTa)
-          : IndexedStack(index: _tab, children: [_buildHome(isTa), _buildVerification(isTa), _buildEarnings(isTa)]),
+          : IndexedStack(index: _tab, children: [_buildHome(isTa), _buildVerification(isTa), _buildEarnings(isTa), _buildProfile(isTa)]),
       bottomNavigationBar: _token.isEmpty
           ? null
           : NavigationBar(
@@ -317,9 +317,10 @@ class _DriverRootPageState extends State<DriverRootPage> {
               indicatorColor: const Color(0xFFFEF3C7),
               onDestinationSelected: (i) => setState(() => _tab = i),
               destinations: [
-                NavigationDestination(icon: const Icon(Icons.electric_rickshaw), label: isTa ? 'முகப்பு' : 'Home'),
+                NavigationDestination(icon: const Icon(Icons.home), label: isTa ? 'முகப்பு' : 'Home'),
                 NavigationDestination(icon: const Icon(Icons.verified_user), label: isTa ? 'சரிபார்ப்பு' : 'Verify'),
                 NavigationDestination(icon: const Icon(Icons.account_balance_wallet), label: isTa ? 'வருமானம்' : 'Earnings'),
+                NavigationDestination(icon: const Icon(Icons.person), label: isTa ? 'சுயவிவரம்' : 'Profile'),
               ],
             ),
     );
@@ -470,6 +471,43 @@ class _DriverRootPageState extends State<DriverRootPage> {
         Card(child: ListTile(title: const Text('Completed Trips'), trailing: Text('${sum['completed_trips'] ?? 0}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)))),
         Card(child: ListTile(title: const Text('Total Fare Collected'), trailing: Text('₹${sum['total_fare_collected'] ?? '0.00'}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)))),
         Card(child: ListTile(title: const Text('Commission Due'), trailing: Text('₹${_earnings?['commissionBalanceDue'] ?? '0.00'}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.red)))),
+      ],
+    );
+  }
+
+  Widget _buildProfile(bool isTa) {
+    final online = _driver?['is_online'] == true;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Center(child: Image.asset('assets/tn-ride-logo.png', height: 72)),
+        const SizedBox(height: 8),
+        Text(_nameCtrl.text, textAlign: TextAlign.center, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+        Text('+91 ${_phoneCtrl.text}', textAlign: TextAlign.center),
+        const SizedBox(height: 12),
+        const Text('Driver Status', style: TextStyle(fontWeight: FontWeight.w900)),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          children: [
+            ChoiceChip(label: const Text('Available'), selected: online && _activeTrip == null, onSelected: (_) { if (!online) _toggleOnline(true); }),
+            ChoiceChip(label: const Text('On Trip'), selected: _activeTrip != null, onSelected: (_) {}),
+            ChoiceChip(label: const Text('Offline'), selected: !online, onSelected: (_) { if (online) _toggleOnline(false); }),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: ListTile(
+            title: Text(_vehCtrl.text, style: const TextStyle(fontWeight: FontWeight.w900)),
+            subtitle: Text('Licence: ${_licCtrl.text}'),
+            trailing: Text(_driver?['approval_status']?.toString() ?? 'pending'),
+          ),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(backgroundColor: _gold, foregroundColor: _dark, shape: const StadiumBorder()),
+          onPressed: () => setState(() => _tab = 1),
+          child: const Text('Edit Profile', style: TextStyle(fontWeight: FontWeight.w900)),
+        ),
       ],
     );
   }

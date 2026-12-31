@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -43,7 +42,7 @@ class _CustomerRootPageState extends State<CustomerRootPage> {
   String _lang = 'en';
   String _token = '';
   bool _otpStep = false;
-  int _tab = 0;
+  int _tab = 2;
 
   final _phoneCtrl = TextEditingController();
   final _nameCtrl = TextEditingController(text: 'Aravindhan');
@@ -235,7 +234,15 @@ class _CustomerRootPageState extends State<CustomerRootPage> {
           ),
         ],
       ),
-      body: _token.isEmpty ? _buildAuth(isTa) : (_tab == 0 ? _buildHome(isTa) : _buildHistory()),
+      body: _token.isEmpty
+          ? _buildAuth(isTa)
+          : [
+              _buildHistory(),
+              _buildSettings(isTa),
+              _buildHome(isTa),
+              _buildTour(isTa),
+              _buildProfile(isTa),
+            ][_tab],
       bottomNavigationBar: _token.isEmpty
           ? null
           : NavigationBar(
@@ -243,8 +250,11 @@ class _CustomerRootPageState extends State<CustomerRootPage> {
               indicatorColor: const Color(0xFFFEF3C7),
               onDestinationSelected: (i) => setState(() => _tab = i),
               destinations: [
+                NavigationDestination(icon: const Icon(Icons.history), label: isTa ? 'வரலாறு' : 'History'),
+                NavigationDestination(icon: const Icon(Icons.settings), label: isTa ? 'அமைப்புகள்' : 'Settings'),
                 NavigationDestination(icon: const Icon(Icons.home), label: isTa ? 'முகப்பு' : 'Home'),
-                NavigationDestination(icon: const Icon(Icons.history), label: isTa ? 'பயணங்கள்' : 'My Trips'),
+                NavigationDestination(icon: const Icon(Icons.map), label: isTa ? 'சுற்றுலா' : 'One Day Tour'),
+                NavigationDestination(icon: const Icon(Icons.person), label: isTa ? 'சுயவிவரம்' : 'Profile'),
               ],
             ),
     );
@@ -289,147 +299,269 @@ class _CustomerRootPageState extends State<CustomerRootPage> {
   }
 
   Widget _buildHome(bool isTa) {
-    return Column(
+    if (_activeTrip != null) {
+      return ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text('${_activeTrip!['status'].toString().toUpperCase()} • ₹${_activeTrip!['estimated_fare']}',
+              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+          const SizedBox(height: 6),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: const Color(0xFFFEF9C3), borderRadius: BorderRadius.circular(12)),
+            child: Text('Ride OTP: ${_activeTrip!['ride_otp'] ?? 'sent by SMS/WhatsApp'}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+          ),
+          TextButton(
+            onPressed: () async {
+              final id = _activeTrip!['id'];
+              final res = await http.post(
+                Uri.parse('${AppConfig.apiBase}/trips/$id/resend-otp'),
+                headers: _headers,
+              );
+              final data = jsonDecode(res.body);
+              if (res.statusCode == 200) {
+                setState(() => _activeTrip = data['trip']);
+              } else {
+                setState(() => _error = data['error'] ?? 'Could not resend OTP');
+              }
+            },
+            child: const Text('Resend OTP'),
+          ),
+          if (_activeTrip!['driver_phone'] != null)
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF22C55E), foregroundColor: Colors.white, shape: const StadiumBorder()),
+                    onPressed: () async {
+                      final phone = _activeTrip!['driver_phone'].toString().replaceAll(RegExp(r'\D'), '');
+                      final text = Uri.encodeComponent('Hi, this is TN Ride customer. Ride OTP: ${_activeTrip!['ride_otp']}');
+                      final uri = Uri.parse('https://wa.me/91${phone.length > 10 ? phone.substring(phone.length - 10) : phone}?text=$text');
+                      if (await canLaunchUrl(uri)) await launchUrl(uri, mode: LaunchMode.externalApplication);
+                    },
+                    icon: const Icon(Icons.chat),
+                    label: const Text('WhatsApp'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(backgroundColor: _gold, foregroundColor: _dark, shape: const StadiumBorder()),
+                    onPressed: () async {
+                      final phone = _activeTrip!['driver_phone'].toString().replaceAll(RegExp(r'\D'), '');
+                      final body = Uri.encodeComponent('TN Ride OTP: ${_activeTrip!['ride_otp']}');
+                      final uri = Uri.parse('sms:+91${phone.length > 10 ? phone.substring(phone.length - 10) : phone}?body=$body');
+                      if (await canLaunchUrl(uri)) await launchUrl(uri);
+                    },
+                    icon: const Icon(Icons.sms),
+                    label: const Text('SMS'),
+                  ),
+                ),
+              ],
+            ),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red.shade50, foregroundColor: Colors.red, shape: const StadiumBorder()),
+            onPressed: _triggerSos,
+            icon: const Icon(Icons.shield),
+            label: Text(isTa ? 'SOS அவசர உதவி' : 'Emergency SOS'),
+          ),
+        ],
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
       children: [
-        Expanded(
-          child: FlutterMap(
-            options: MapOptions(initialCenter: _pickup, initialZoom: 14.5),
-            children: [
-              TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: 'in.tnride.customer'),
-              MarkerLayer(markers: [
-                Marker(point: _pickup, child: const Icon(Icons.location_on, color: Colors.green, size: 34)),
-                Marker(point: _drop, child: const Icon(Icons.flag, color: Colors.red, size: 30)),
-                if (_driverLoc != null)
-                  Marker(point: _driverLoc!, child: const Icon(Icons.electric_rickshaw, color: _amber, size: 34)),
-              ]),
-            ],
+        Text('${isTa ? 'வணக்கம்' : 'Hi'} ${_nameCtrl.text} 👋', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
+        Text(isTa ? 'இன்று எங்கே செல்ல விரும்புகிறீர்கள்?' : 'Where do you want to go today?', style: const TextStyle(color: Colors.black54)),
+        const SizedBox(height: 12),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              children: [
+                ListTile(leading: const Icon(Icons.circle, color: Colors.green, size: 14), title: Text(isTa ? 'புறப்படும் இடம்' : 'Pickup'), subtitle: Text(_pickupAddr)),
+                ListTile(leading: const Icon(Icons.location_on, color: Colors.red), title: Text(isTa ? 'சேரும் இடம்' : 'Drop'), subtitle: Text(_dropAddr)),
+                if (_landmarks.isNotEmpty)
+                  DropdownButtonFormField<String>(
+                    decoration: InputDecoration(labelText: isTa ? 'சேரும் இடம்' : 'Drop Landmark', border: const OutlineInputBorder()),
+                    items: _landmarks.map((l) => DropdownMenuItem<String>(value: l['id'], child: Text(isTa ? l['nameTa'] : l['nameEn']))).toList(),
+                    onChanged: (id) {
+                      final lm = _landmarks.firstWhere((e) => e['id'] == id);
+                      setState(() {
+                        _drop = LatLng((lm['lat'] as num).toDouble(), (lm['lng'] as num).toDouble());
+                        _dropAddr = isTa ? lm['nameTa'] : lm['nameEn'];
+                        _estimate = null;
+                      });
+                    },
+                  ),
+              ],
+            ),
           ),
         ),
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-          child: _activeTrip != null
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text('${_activeTrip!['status'].toString().toUpperCase()} • ₹${_activeTrip!['estimated_fare']}',
-                        style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
-                    const SizedBox(height: 6),
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(color: const Color(0xFFFEF9C3), borderRadius: BorderRadius.circular(12)),
-                      child: Text('Ride OTP: ${_activeTrip!['ride_otp'] ?? 'sent by SMS/WhatsApp'}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 12),
+        Text(isTa ? 'வாகனத்தைத் தேர்ந்தெடுக்கவும்' : 'Choose Your Vehicle', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            for (final v in [('auto', 'Auto'), ('mini', 'Car'), ('suv', 'Goods Vehicle')])
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => setState(() {
+                    _vehicleType = v.$1;
+                    _estimate = null;
+                  }),
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 4),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    decoration: BoxDecoration(
+                      color: _vehicleType == v.$1 ? const Color(0xFFFFFBEB) : Colors.white,
+                      border: Border.all(color: _vehicleType == v.$1 ? _amber : Colors.grey.shade300, width: 2),
+                      borderRadius: BorderRadius.circular(14),
                     ),
-                    TextButton(
-                      onPressed: () async {
-                        final id = _activeTrip!['id'];
-                        final res = await http.post(
-                          Uri.parse('${AppConfig.apiBase}/trips/$id/resend-otp'),
-                          headers: _headers,
-                        );
-                        final data = jsonDecode(res.body);
-                        if (res.statusCode == 200) {
-                          setState(() => _activeTrip = data['trip']);
-                        } else {
-                          setState(() => _error = data['error'] ?? 'Could not resend OTP');
-                        }
-                      },
-                      child: const Text('Resend OTP'),
-                    ),
-                    const SizedBox(height: 8),
-                    if (_activeTrip!['driver_phone'] != null) ...[
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF22C55E), foregroundColor: Colors.white, shape: const StadiumBorder()),
-                              onPressed: () async {
-                                final phone = _activeTrip!['driver_phone'].toString().replaceAll(RegExp(r'\D'), '');
-                                final text = Uri.encodeComponent('Hi, this is TN Ride customer. Ride OTP: ${_activeTrip!['ride_otp']}');
-                                final uri = Uri.parse('https://wa.me/91${phone.length > 10 ? phone.substring(phone.length - 10) : phone}?text=$text');
-                                if (await canLaunchUrl(uri)) await launchUrl(uri, mode: LaunchMode.externalApplication);
-                              },
-                              icon: const Icon(Icons.chat),
-                              label: const Text('WhatsApp'),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(backgroundColor: _gold, foregroundColor: _dark, shape: const StadiumBorder()),
-                              onPressed: () async {
-                                final phone = _activeTrip!['driver_phone'].toString().replaceAll(RegExp(r'\D'), '');
-                                final body = Uri.encodeComponent('TN Ride OTP: ${_activeTrip!['ride_otp']}');
-                                final uri = Uri.parse('sms:+91${phone.length > 10 ? phone.substring(phone.length - 10) : phone}?body=$body');
-                                if (await canLaunchUrl(uri)) await launchUrl(uri);
-                              },
-                              icon: const Icon(Icons.sms),
-                              label: const Text('SMS'),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(backgroundColor: Colors.red.shade50, foregroundColor: Colors.red, shape: const StadiumBorder()),
-                      onPressed: _triggerSos,
-                      icon: const Icon(Icons.shield),
-                      label: Text(isTa ? 'SOS அவசர உதவி' : 'Emergency SOS'),
-                    ),
-                  ],
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (_landmarks.isNotEmpty)
-                      DropdownButtonFormField<String>(
-                        decoration: InputDecoration(labelText: isTa ? 'சேரும் இடம்' : 'Drop Landmark', border: const OutlineInputBorder()),
-                        items: _landmarks.map((l) => DropdownMenuItem<String>(value: l['id'], child: Text(isTa ? l['nameTa'] : l['nameEn']))).toList(),
-                        onChanged: (id) {
-                          final lm = _landmarks.firstWhere((e) => e['id'] == id);
-                          setState(() {
-                            _drop = LatLng((lm['lat'] as num).toDouble(), (lm['lng'] as num).toDouble());
-                            _dropAddr = isTa ? lm['nameTa'] : lm['nameEn'];
-                            _estimate = null;
-                          });
-                        },
-                      ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        for (final v in [('auto', 'Auto'), ('mini', 'Car'), ('suv', 'Goods')])
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () => setState(() {
-                                _vehicleType = v.$1;
-                                _estimate = null;
-                              }),
-                              child: Container(
-                                margin: const EdgeInsets.symmetric(horizontal: 4),
-                                padding: const EdgeInsets.symmetric(vertical: 10),
-                                decoration: BoxDecoration(
-                                  color: _vehicleType == v.$1 ? const Color(0xFFFFFBEB) : Colors.white,
-                                  border: Border.all(color: _vehicleType == v.$1 ? _amber : Colors.grey.shade300, width: 2),
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                                child: Text(v.$2, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800)),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(backgroundColor: _gold, foregroundColor: _dark, shape: const StadiumBorder(), padding: const EdgeInsets.symmetric(vertical: 14)),
-                      onPressed: _estimate != null ? _bookNow : _getEstimate,
-                      child: Text(
-                        _estimate != null ? 'Book Now • ₹${_estimate!['estimatedFare']} →' : 'Book Now →',
-                        style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
-                      ),
-                    ),
-                  ],
+                    child: Text(v.$2, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800)),
+                  ),
                 ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(backgroundColor: _gold, foregroundColor: _dark, shape: const StadiumBorder(), padding: const EdgeInsets.symmetric(vertical: 14)),
+          onPressed: _estimate != null ? _bookNow : _getEstimate,
+          child: Text(
+            _estimate != null ? 'Book Now • ₹${_estimate!['estimatedFare']} →' : 'Book Now →',
+            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Text(isTa ? 'பிரபல நகரங்கள்' : 'Popular Cities', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final city in [
+              ('Chennai', 13.0827, 80.2707),
+              ('Coimbatore', 11.0168, 76.9558),
+              ('Madurai', 9.9252, 78.1198),
+              ('Trichy', 10.7905, 78.7047),
+              ('Salem', 11.6643, 78.1460),
+            ])
+              ActionChip(
+                label: Text(city.$1),
+                onPressed: () => setState(() {
+                  _drop = LatLng(city.$2, city.$3);
+                  _dropAddr = city.$1;
+                  _estimate = null;
+                }),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSettings(bool isTa) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(isTa ? 'அமைப்புகள்' : 'Settings', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+        const ListTile(title: Text('Edit Profile'), subtitle: Text('Manage your personal details')),
+        const ListTile(title: Text('Saved Addresses'), subtitle: Text('Home, Work & others')),
+        ListTile(title: const Text('Language'), subtitle: Text(isTa ? 'தமிழ்' : 'English'), onTap: () => setState(() => _lang = isTa ? 'en' : 'ta')),
+        const ListTile(title: Text('Help, Support & FAQ'), subtitle: Text('FAQs, contact and feedback')),
+        ListTile(
+          title: const Text('SOS Emergency Button'),
+          subtitle: const Text('Call 112 for urgent help'),
+          onTap: () async {
+            final tel = Uri.parse('tel:112');
+            if (await canLaunchUrl(tel)) await launchUrl(tel);
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTour(bool isTa) {
+    const districts = [
+      ('Ariyalur', 'Temple Town'),
+      ('Chengalpattu', 'Temple & Lake'),
+      ('Chennai', 'Capital City'),
+      ('Coimbatore', 'Textile City'),
+      ('Cuddalore', 'Coastal Town'),
+      ('Dharmapuri', 'Hill & Fort'),
+      ('Dindigul', 'Fort City'),
+      ('Erode', 'Turmeric City'),
+      ('Kallakurichi', 'Waterfalls'),
+      ('Kanchipuram', 'Temple City'),
+      ('Kanyakumari', 'Southern Tip'),
+      ('Karur', 'River Town'),
+      ('Krishnagiri', 'Fort & Dam'),
+      ('Madurai', 'Temple City'),
+      ('Mayiladuthurai', 'Cauvery Delta'),
+      ('Nagapattinam', 'Coastal Heritage'),
+      ('Namakkal', 'Fort City'),
+      ('Nilgiris', 'Hill District'),
+      ('Perambalur', 'Fossil Town'),
+      ('Pudukkottai', 'Heritage Town'),
+      ('Ramanathapuram', 'Rameswaram Gateway'),
+      ('Ranipet', 'Industrial Town'),
+      ('Salem', 'Steel City'),
+      ('Sivaganga', 'Chettinad'),
+      ('Tenkasi', 'Courtallam Falls'),
+      ('Thanjavur', 'Big Temple'),
+      ('Theni', 'Hill Gateway'),
+      ('Thoothukudi', 'Pearl City'),
+      ('Tiruchirappalli', 'Rockfort City'),
+      ('Tirunelveli', 'Halwa City'),
+      ('Tirupathur', 'Yelagiri Hills'),
+      ('Tiruppur', 'Knitwear City'),
+      ('Tiruvallur', 'Temple Town'),
+      ('Tiruvannamalai', 'Annamalaiyar Temple'),
+      ('Tiruvarur', 'Temple Town'),
+      ('Vellore', 'Fort City'),
+      ('Viluppuram', 'Gingee Fort'),
+      ('Virudhunagar', 'Trade Town'),
+    ];
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(isTa ? 'அனைத்து 38 மாவட்டங்கள்' : 'All 38 Districts', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+        const Text('ஒரு நாள் சுற்றுலா', style: TextStyle(color: Color(0xFFB45309), fontWeight: FontWeight.w800)),
+        const SizedBox(height: 8),
+        for (final d in districts)
+          Card(
+            child: ListTile(
+              title: Text(d.$1, style: const TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: Text(d.$2),
+              trailing: const Text('1 Day Tour'),
+              onTap: () => setState(() {
+                _dropAddr = d.$1;
+                _tab = 2;
+              }),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildProfile(bool isTa) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Center(child: Image.asset('assets/tn-ride-logo.png', height: 72)),
+        const SizedBox(height: 8),
+        Text(_nameCtrl.text, textAlign: TextAlign.center, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+        Text('+91 ${_phoneCtrl.text}', textAlign: TextAlign.center),
+        const SizedBox(height: 12),
+        Card(
+          child: Column(
+            children: [
+              ListTile(title: const Text('Full Name'), trailing: Text(_nameCtrl.text, style: const TextStyle(fontWeight: FontWeight.w800))),
+              ListTile(title: const Text('Phone'), trailing: Text('+91 ${_phoneCtrl.text}', style: const TextStyle(fontWeight: FontWeight.w800))),
+              ListTile(title: const Text('Total Rides'), trailing: Text('${_history.length} Rides', style: const TextStyle(fontWeight: FontWeight.w800))),
+            ],
+          ),
         ),
       ],
     );
