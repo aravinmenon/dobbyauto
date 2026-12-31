@@ -219,19 +219,21 @@ class _CustomerRootPageState extends State<CustomerRootPage> {
       appBar: AppBar(
         backgroundColor: _cream,
         elevation: 0,
-        title: Row(
-          children: [
-            Image.asset('assets/tn-ride-logo.png', height: 36),
-            const SizedBox(width: 8),
-            const Text('TN ', style: TextStyle(fontWeight: FontWeight.w900, color: _dark)),
-            Text('RIDE', style: TextStyle(fontWeight: FontWeight.w900, color: _amber, fontStyle: FontStyle.italic)),
-          ],
-        ),
+        title: Image.asset('assets/tn-ride-logo.png', height: 48),
         actions: [
-          TextButton(
-            onPressed: () => setState(() => _lang = isTa ? 'en' : 'ta'),
-            child: Text(isTa ? 'EN' : 'தமிழ்', style: const TextStyle(color: _dark, fontWeight: FontWeight.bold)),
-          ),
+          if (_token.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: CircleAvatar(
+                backgroundColor: _gold,
+                child: Text((_nameCtrl.text.isEmpty ? 'R' : _nameCtrl.text[0]).toUpperCase(), style: const TextStyle(color: _dark, fontWeight: FontWeight.w900)),
+              ),
+            )
+          else
+            TextButton(
+              onPressed: () => setState(() => _lang = isTa ? 'en' : 'ta'),
+              child: Text(isTa ? 'EN' : 'தமிழ்', style: const TextStyle(color: _dark, fontWeight: FontWeight.bold)),
+            ),
         ],
       ),
       body: _token.isEmpty
@@ -400,11 +402,17 @@ class _CustomerRootPageState extends State<CustomerRootPage> {
           ),
         ),
         const SizedBox(height: 12),
-        Text(isTa ? 'வாகனத்தைத் தேர்ந்தெடுக்கவும்' : 'Choose Your Vehicle', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(isTa ? 'வாகனத்தைத் தேர்ந்தெடுக்கவும்' : 'Choose Your Vehicle', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+            Text(isTa ? 'அனைத்தும்' : 'View All', style: const TextStyle(color: Colors.black54, fontWeight: FontWeight.w700)),
+          ],
+        ),
         const SizedBox(height: 8),
         Row(
           children: [
-            for (final v in [('auto', 'Auto'), ('mini', 'Car'), ('suv', 'Goods Vehicle')])
+            for (final v in [('auto', 'Auto', '₹40 onwards'), ('mini', 'Car', '₹249 onwards'), ('suv', 'Goods Vehicle', '₹899 onwards')])
               Expanded(
                 child: GestureDetector(
                   onTap: () => setState(() {
@@ -413,13 +421,19 @@ class _CustomerRootPageState extends State<CustomerRootPage> {
                   }),
                   child: Container(
                     margin: const EdgeInsets.symmetric(horizontal: 4),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
                     decoration: BoxDecoration(
                       color: _vehicleType == v.$1 ? const Color(0xFFFFFBEB) : Colors.white,
                       border: Border.all(color: _vehicleType == v.$1 ? _amber : Colors.grey.shade300, width: 2),
                       borderRadius: BorderRadius.circular(14),
                     ),
-                    child: Text(v.$2, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800)),
+                    child: Column(
+                      children: [
+                        Text(v.$2, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 4),
+                        Text(v.$3, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -551,17 +565,38 @@ class _CustomerRootPageState extends State<CustomerRootPage> {
       children: [
         Center(child: Image.asset('assets/tn-ride-logo.png', height: 72)),
         const SizedBox(height: 8),
+        const CircleAvatar(radius: 42, backgroundColor: Color(0xFFFEF08A), child: Icon(Icons.person, size: 42, color: _dark)),
+        const SizedBox(height: 8),
         Text(_nameCtrl.text, textAlign: TextAlign.center, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
         Text('+91 ${_phoneCtrl.text}', textAlign: TextAlign.center),
+        const SizedBox(height: 6),
+        const Center(child: Chip(backgroundColor: _dark, label: Text('★ 4.8 · Customer Since 2023', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)))),
         const SizedBox(height: 12),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                Expanded(child: ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: _dark, foregroundColor: Colors.white), onPressed: () {}, child: Text(isTa ? 'நான் வாடிக்கையாளர்' : 'I am a Customer'))),
+                const SizedBox(width: 8),
+                Expanded(child: OutlinedButton(onPressed: () {}, child: Text(isTa ? 'நான் ஓட்டுநர்' : 'I am a Driver'))),
+              ],
+            ),
+          ),
+        ),
         Card(
           child: Column(
             children: [
               ListTile(title: const Text('Full Name'), trailing: Text(_nameCtrl.text, style: const TextStyle(fontWeight: FontWeight.w800))),
               ListTile(title: const Text('Phone'), trailing: Text('+91 ${_phoneCtrl.text}', style: const TextStyle(fontWeight: FontWeight.w800))),
-              ListTile(title: const Text('Total Rides'), trailing: Text('${_history.length} Rides', style: const TextStyle(fontWeight: FontWeight.w800))),
+              ListTile(title: const Text('Total Rides'), trailing: Text('${_history.length} Rides Completed', style: const TextStyle(fontWeight: FontWeight.w800))),
             ],
           ),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(backgroundColor: _gold, foregroundColor: _dark, shape: const StadiumBorder(), padding: const EdgeInsets.symmetric(vertical: 14)),
+          onPressed: () {},
+          child: Text(isTa ? 'சுயவிவரம் திருத்து' : 'Edit Profile', style: const TextStyle(fontWeight: FontWeight.w900)),
         ),
       ],
     );

@@ -653,8 +653,8 @@ export default function App() {
 
               {loginMode === 'password' ? (
                 <form onSubmit={passwordLogin} style={{ display: 'grid', gap: 10 }}>
-                  <input className="input" value={loginUsername} onChange={(e) => setLoginUsername(e.target.value)} placeholder="Driver username" required />
-                  <input className="input" type="password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} placeholder="Password (min 8 chars)" required />
+                  <input className="input" value={loginUsername} onChange={(e) => setLoginUsername(e.target.value)} placeholder="Mobile number or username" required />
+                  <input className="input" type="password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} placeholder="Password" required />
                   <button type="submit" className="btn gold">{s.signIn}</button>
                   <button type="button" onClick={() => { setLoginMode('forgot'); setError(''); }} style={{ border: 'none', background: 'transparent', color: '#b45309', fontWeight: 700, fontSize: 13, cursor: 'pointer', textDecoration: 'underline' }}>
                     Forgot password?
@@ -788,13 +788,7 @@ export default function App() {
       <div className="main-scroll">
         {/* Top Bar */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <img src="tn-ride-logo.png" alt="TN RIDE" style={{ width: 52, height: 52, borderRadius: 12, objectFit: 'contain', background: '#fff', padding: 2, border: '1px solid #fde68a' }} />
-            <div>
-              <div style={{ fontWeight: 900, fontSize: 18 }}>TN <span style={{ color: '#EAB308', fontStyle: 'italic' }}>RIDE</span></div>
-              <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1, color: '#6b7280' }}>TAMIL NADU TRAVEL BOOKING</div>
-            </div>
-          </div>
+          <img src="tn-ride-logo.png" alt="TN RIDE" style={{ width: 96, height: 'auto', objectFit: 'contain', background: '#fff' }} />
           <div style={{ textAlign: 'right' }}>
             <div style={{ fontWeight: 900, fontSize: 22 }}>
               {tab === 'settings' ? 'Settings' : tab === 'profile' ? 'Profile' : tab === 'history' ? 'My History' : tab === 'tour' ? 'One Day Tour' : (user?.name || 'Driver')}
@@ -1152,6 +1146,7 @@ export default function App() {
 
         {tab === 'settings' && (
           <div style={{ display: 'grid', gap: 12 }}>
+            <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.08em', color: '#9ca3af' }}>ACCOUNT</div>
             <div className="drv-settings-group">
               <button type="button" className="drv-settings-row" onClick={() => { setProfileEditing(true); setTab('profile'); }}>
                 <div><b>Edit Profile</b><span>Manage your personal details</span></div>
@@ -1162,26 +1157,40 @@ export default function App() {
               <button type="button" className="drv-settings-row" onClick={() => { setProfileEditing(true); setTab('profile'); }}>
                 <div><b>Documents</b><span>Licence, RC, Insurance</span></div>
               </button>
+            </div>
+            <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.08em', color: '#9ca3af' }}>WALLET AND OFFERS</div>
+            <div className="drv-settings-group">
               <button type="button" className="drv-settings-row" onClick={() => setTab('home')}>
                 <div><b>TN RIDE Wallet Balance</b><span>Available earnings</span></div>
                 <b>₹{earningsData?.walletBalance ?? driver?.wallet_balance ?? '0.00'}</b>
               </button>
-              <button type="button" className="drv-settings-row" onClick={() => setTab('tour')}>
-                <div><b>Outstation Districts</b><span>Choose districts for 1 Day Tour trips</span></div>
-              </button>
               <button type="button" className="drv-settings-row" onClick={() => setTab('history')}>
                 <div><b>My Trips</b><span>Download trip invoices</span></div>
               </button>
+            </div>
+            <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.08em', color: '#9ca3af' }}>DRIVER OPTIONS</div>
+            <div className="drv-settings-group">
+              <button type="button" className="drv-settings-row" onClick={() => setTab('tour')}>
+                <div><b>Outstation Districts</b><span>Choose districts for 1 Day Tour trips</span></div>
+              </button>
+            </div>
+            <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.08em', color: '#9ca3af' }}>SAFETY AND PRIVACY</div>
+            <div className="drv-settings-group">
               <a href="tel:112" className="drv-settings-row" style={{ textDecoration: 'none', color: 'inherit' }}>
                 <div><b>SOS Emergency Button</b><span>Call 112 for urgent help</span></div>
               </a>
             </div>
             <button type="button" className="btn danger" onClick={logout}>{s.logout}</button>
+            <div style={{ textAlign: 'center', fontSize: 12, color: '#6b7280' }}>TN RIDE • Drive Safe, Travel Happy</div>
           </div>
         )}
 
         {tab === 'tour' && (
           <div style={{ display: 'grid', gap: 12 }}>
+            <div style={{ background: '#111827', color: '#fff', borderRadius: 18, padding: 16 }}>
+              <div style={{ fontWeight: 900, fontSize: 22 }}>All 38 Districts</div>
+              <div style={{ color: '#facc15', fontWeight: 800, marginTop: 4 }}>ஒரு நாள் சுற்றுலா</div>
+            </div>
             <input className="input" value={tourQuery} onChange={(e) => setTourQuery(e.target.value)} placeholder="Search district" />
             <div className="card" style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: 13 }}>
               <span>All Districts</span>

@@ -3,57 +3,19 @@ import React from 'react';
 const LOGO_SRC = 'tn-ride-logo.png';
 
 export function TnRideLogo({ compact = false, dark = false, hero = false }) {
-  if (hero) {
-    return (
-      <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-        <img
-          src={LOGO_SRC}
-          alt="TN RIDE — Tamil Nadu Travel Booking"
-          style={{
-            width: 220,
-            height: 'auto',
-            objectFit: 'contain',
-            background: '#ffffff',
-            borderRadius: 18,
-            padding: 8,
-          }}
-        />
-      </div>
-    );
-  }
-
-  const size = compact ? 46 : 58;
+  const width = hero ? 220 : compact ? 92 : 148;
   return (
-    <div style={{ display: 'inline-flex', alignItems: 'center', gap: compact ? 8 : 10 }}>
-      <img
-        src={LOGO_SRC}
-        alt="TN RIDE"
-        style={{
-          width: size,
-          height: size,
-          borderRadius: 12,
-          objectFit: 'contain',
-          background: '#ffffff',
-          padding: 2,
-          border: '1px solid #fde68a',
-        }}
-      />
-      <div>
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 4, lineHeight: 1 }}>
-          <span style={{ fontWeight: 900, fontSize: compact ? 18 : 24, letterSpacing: -0.5, color: dark ? '#FFFFFF' : '#111827' }}>
-            TN
-          </span>
-          <span style={{ fontWeight: 900, fontSize: compact ? 18 : 24, letterSpacing: -0.5, color: '#EAB308', fontStyle: 'italic' }}>
-            RIDE
-          </span>
-        </div>
-        {!compact && (
-          <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1.1, color: dark ? '#D1D5DB' : '#6B7280', marginTop: 2 }}>
-            TAMIL NADU TRAVEL BOOKING
-          </div>
-        )}
-      </div>
-    </div>
+    <img
+      src={LOGO_SRC}
+      alt="TN RIDE — Tamil Nadu Travel Booking"
+      style={{
+        width,
+        height: 'auto',
+        objectFit: 'contain',
+        display: 'block',
+        background: dark ? 'transparent' : '#ffffff',
+      }}
+    />
   );
 }
 

@@ -995,7 +995,7 @@ export default function App() {
                   className="tn-input"
                   value={loginUsername}
                   onChange={(e) => setLoginUsername(e.target.value)}
-                  placeholder="Username"
+                  placeholder="Mobile number or username"
                   required
                 />
                 <input
@@ -1003,7 +1003,7 @@ export default function App() {
                   type="password"
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
-                  placeholder="Password (min 8 chars)"
+                  placeholder="Password"
                   required
                 />
                 <button type="submit" className="tn-btn-gold">
@@ -1541,53 +1541,24 @@ export default function App() {
   return (
     <div className={`tn-shell${darkMode ? ' dark' : ''}`}>
       {/* Header */}
-      <header style={{ padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', maxWidth: 1200, width: '100%', margin: '0 auto' }}>
+      <header className="tn-app-header">
         <TnRideLogo compact />
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {navTab !== 'home' && (
-            <div style={{ textAlign: 'right', marginRight: 4 }}>
-              <div className="tn-page-title">
-                {navTab === 'settings' ? s.navSettings : navTab === 'profile' ? s.navProfile : navTab === 'history' ? (s.navHistoryTitle || 'My History') : navTab === 'tour' ? s.navTour : ''}
-              </div>
-              {navTab === 'settings' && <div className="tn-page-sub">v3.0</div>}
-              {navTab === 'history' && <div className="tn-page-sub">{s.navHistorySub || 'Track your past trips'}</div>}
+        {navTab === 'home' ? (
+          <button type="button" className="tn-avatar-btn" onClick={() => setNavTab('profile')} title="Profile">
+            {user?.avatar_url ? <img src={user.avatar_url} alt="" /> : (user?.name || name || 'R')[0].toUpperCase()}
+          </button>
+        ) : (
+          <div className="tn-page-heading">
+            <div className="tn-page-title">
+              {navTab === 'settings' ? s.navSettings : navTab === 'profile' ? s.navProfile : navTab === 'history' ? (s.navHistoryTitle || 'My History') : navTab === 'tour' ? s.navTour : ''}
             </div>
-          )}
-          <button
-            onClick={() => {
-              setShowNotifications((p) => !p);
-              apiRequest('/auth/notifications/read', { method: 'POST', token }).catch(() => { });
-              setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-            }}
-            title="Notifications"
-            style={{ position: 'relative', border: '1px solid #e5e7eb', background: '#fff', borderRadius: 999, width: 32, height: 32, cursor: 'pointer', display: 'grid', placeItems: 'center' }}
-          >
-            <Bell size={15} />
-            {notifications.some((n) => !n.read) && (
-              <span style={{ position: 'absolute', top: 3, right: 4, width: 7, height: 7, borderRadius: '50%', background: '#ef4444' }} />
-            )}
-          </button>
-          <button onClick={() => switchLang(lang === 'ta' ? 'en' : 'ta')} style={{ padding: '5px 10px', borderRadius: 999, border: '1px solid #e5e7eb', background: '#fff', fontWeight: 700, fontSize: 11, cursor: 'pointer' }}>
-            {lang === 'ta' ? 'EN' : 'தமிழ்'}
-          </button>
-          <button
-            onClick={() => setNavTab('profile')}
-            title="Profile"
-            style={{ width: 32, height: 32, borderRadius: '50%', background: '#facc15', border: 'none', cursor: 'pointer', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: 13 }}
-          >
-            {(user?.name || name || 'R')[0].toUpperCase()}
-          </button>
-          <button
-            onClick={handleLogout}
-            title="Logout"
-            style={{ width: 32, height: 32, borderRadius: '50%', background: '#fee2e2', color: '#dc2626', border: 'none', cursor: 'pointer', display: 'grid', placeItems: 'center' }}
-          >
-            <LogOut size={15} />
-          </button>
-        </div>
+            {navTab === 'settings' && <div className="tn-page-sub">v3.0</div>}
+            {navTab === 'history' && <div className="tn-page-sub">{s.navHistorySub || 'Track your past trips'}</div>}
+          </div>
+        )}
       </header>
 
-      <main style={{ flex: 1, padding: '0 14px 18px', display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 1200, width: '100%', margin: '0 auto' }}>
+      <main style={{ flex: 1, padding: '0 14px 18px', display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 520, width: '100%', margin: '0 auto' }}>
         {error && <div style={{ background: '#fee2e2', color: '#991b1b', padding: 10, borderRadius: 12, fontSize: 13 }}>{error}</div>}
         {notice && <div style={{ background: '#dcfce7', color: '#166534', padding: 10, borderRadius: 12, fontSize: 13 }}>{notice}</div>}
 
@@ -1974,7 +1945,7 @@ export default function App() {
               </div>
             ) : (
               /* HOME SCREEN (Page 6) */
-              <div className="tn-desktop-split">
+              <div className="tn-home-wrap">
                 <div className="tn-grid">
                   <div>
                     <h1 style={{ margin: 0, fontSize: 26, fontWeight: 900 }}>{s.hi} {user?.name || name} 👋</h1>
@@ -2072,34 +2043,6 @@ export default function App() {
                       </button>
                     )}
 
-                    {(fareLoading || vehicleEstimates[vehicleType]) && (
-                      <div
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          gap: 8,
-                          padding: '8px 10px',
-                          borderRadius: 10,
-                          background: '#fffbeb',
-                          border: '1px solid #fde68a',
-                          fontSize: 12,
-                        }}
-                      >
-                        {fareLoading ? (
-                          <span style={{ color: '#92400e', fontWeight: 700 }}>Calculating distance (km) & fare...</span>
-                        ) : (
-                          <>
-                            <span style={{ fontWeight: 800, color: '#111827' }}>
-                              {vehicleEstimates[vehicleType].distanceKm} km • {vehicleEstimates[vehicleType].durationMin} mins
-                            </span>
-                            <span style={{ fontWeight: 900, color: '#b45309', fontSize: 14 }}>
-                              ₹{vehicleEstimates[vehicleType].estimatedFare} ({VEHICLES.find((v) => v.id === vehicleType)?.label})
-                            </span>
-                          </>
-                        )}
-                      </div>
-                    )}
                   </div>
 
                   {showMoreRideOptions && (
@@ -2222,19 +2165,6 @@ export default function App() {
                     </div>
                   </div>
 
-                  {vehicleEstimates[vehicleType] && (
-                    <div className="tn-card" style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <div>
-                        <div style={{ fontSize: 11, color: '#6b7280' }}>{s.fareKm}</div>
-                        <div style={{ fontWeight: 900, fontSize: 18 }}>{vehicleEstimates[vehicleType].distanceKm} km</div>
-                      </div>
-                      <div style={{ textAlign: 'right' }}>
-                        <div style={{ fontSize: 11, color: '#6b7280' }}>{s.farePrice}</div>
-                        <div style={{ fontWeight: 900, fontSize: 18 }}>₹{vehicleEstimates[vehicleType].estimatedFare}</div>
-                      </div>
-                    </div>
-                  )}
-
                   <button onClick={checkEstimateAndReview} className="tn-btn-gold">
                     {s.bookNow} <ArrowRight size={18} />
                   </button>
@@ -2321,76 +2251,78 @@ export default function App() {
                   )}
                 </div>
 
-                <div className="tn-desktop-sticky">
-                  <BookingMap
-                    pickup={pickup}
-                    drop={drop}
-                    height={300}
-                    onMapClick={mapPickMode ? applyMapPlace : undefined}
-                  />
+                {showMoreRideOptions && (
+                  <div className="tn-desktop-sticky">
+                    <BookingMap
+                      pickup={pickup}
+                      drop={drop}
+                      height={300}
+                      onMapClick={mapPickMode ? applyMapPlace : undefined}
+                    />
 
-                  {homeData.banners?.length > 0 && (
-                    <div className="tn-hscroll">
-                      {homeData.banners.map((b) => (
-                        <div
-                          key={b.id}
-                          style={{
-                            minWidth: 220,
-                            flexShrink: 0,
-                            borderRadius: 14,
-                            padding: '12px 14px',
-                            background: b.theme === 'dark' ? '#171717' : '#FFD000',
-                            color: b.theme === 'dark' ? '#FFFFFF' : '#171717',
-                          }}
-                        >
-                          <div style={{ fontSize: 10, fontWeight: 800, opacity: 0.85 }}>{b.badge}</div>
-                          <div style={{ fontWeight: 900, fontSize: 15, marginTop: 2 }}>{b.title}</div>
-                          <div style={{ fontSize: 11, opacity: 0.85, marginTop: 2 }}>{b.subtitle}</div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  <BusinessAds ads={homeData.ads} title={s.businessAds} watchUrl={adsWatchUrl()} watchLabel={s.watchSocialAds} lang={lang} />
-
-                  {homeData.travelPackages?.length > 0 && (
-                    <div>
-                      <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 8 }}>Tamil Nadu Travel Packages</div>
-                      <div style={{ display: 'grid', gap: 8 }}>
-                        {homeData.travelPackages.map((pkg) => (
-                          <div key={pkg.id} className="tn-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px' }}>
-                            <div>
-                              <div style={{ fontWeight: 800, fontSize: 13 }}>{lang === 'ta' ? pkg.titleTa || pkg.title : pkg.title}</div>
-                              <div style={{ fontSize: 11, color: '#6b7280' }}>{pkg.duration} • {pkg.vehicleType.toUpperCase()}</div>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setTripType('outstation');
-                                setVehicleType(pkg.vehicleType);
-                                setPickup((p) => ({ ...p, address: pkg.from }));
-                                setDrop((p) => ({ ...p, address: pkg.to }));
-                                setNotice(`Selected package: ${pkg.title}`);
-                              }}
-                              style={{ background: '#FFD000', border: 'none', borderRadius: 999, padding: '6px 12px', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}
-                            >
-                              ₹{pkg.price}
-                            </button>
+                    {homeData.banners?.length > 0 && (
+                      <div className="tn-hscroll">
+                        {homeData.banners.map((b) => (
+                          <div
+                            key={b.id}
+                            style={{
+                              minWidth: 220,
+                              flexShrink: 0,
+                              borderRadius: 14,
+                              padding: '12px 14px',
+                              background: b.theme === 'dark' ? '#171717' : '#FFD000',
+                              color: b.theme === 'dark' ? '#FFFFFF' : '#171717',
+                            }}
+                          >
+                            <div style={{ fontSize: 10, fontWeight: 800, opacity: 0.85 }}>{b.badge}</div>
+                            <div style={{ fontWeight: 900, fontSize: 15, marginTop: 2 }}>{b.title}</div>
+                            <div style={{ fontSize: 11, opacity: 0.85, marginTop: 2 }}>{b.subtitle}</div>
                           </div>
                         ))}
                       </div>
-                    </div>
-                  )}
-                </div>
+                    )}
+
+                    <BusinessAds ads={homeData.ads} title={s.businessAds} watchUrl={adsWatchUrl()} watchLabel={s.watchSocialAds} lang={lang} />
+
+                    {homeData.travelPackages?.length > 0 && (
+                      <div>
+                        <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 8 }}>Tamil Nadu Travel Packages</div>
+                        <div style={{ display: 'grid', gap: 8 }}>
+                          {homeData.travelPackages.map((pkg) => (
+                            <div key={pkg.id} className="tn-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px' }}>
+                              <div>
+                                <div style={{ fontWeight: 800, fontSize: 13 }}>{lang === 'ta' ? pkg.titleTa || pkg.title : pkg.title}</div>
+                                <div style={{ fontSize: 11, color: '#6b7280' }}>{pkg.duration} • {pkg.vehicleType.toUpperCase()}</div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setTripType('outstation');
+                                  setVehicleType(pkg.vehicleType);
+                                  setPickup((p) => ({ ...p, address: pkg.from }));
+                                  setDrop((p) => ({ ...p, address: pkg.to }));
+                                  setNotice(`Selected package: ${pkg.title}`);
+                                }}
+                                style={{ background: '#FFD000', border: 'none', borderRadius: 999, padding: '6px 12px', fontWeight: 800, fontSize: 12, cursor: 'pointer' }}
+                              >
+                                ₹{pkg.price}
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </>
         ) : navTab === 'history' || navTab === 'bookings' ? (
           /* MY TRIPS / BOOKINGS / HISTORY */
           <div style={{ display: 'grid', gap: 12 }}>
-            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 900 }}>
-              {navTab === 'bookings' ? 'Upcoming & Active Bookings' : 'My History'}
-            </h2>
+            {navTab === 'bookings' && (
+              <h2 style={{ margin: 0, fontSize: 22, fontWeight: 900 }}>Upcoming & Active Bookings</h2>
+            )}
             {navTab === 'history' && (
               <div className="tn-history-filters">
                 {[
@@ -2409,9 +2341,15 @@ export default function App() {
                 ))}
               </div>
             )}
-            <div style={{ display: 'flex', gap: 8 }}>
-              <div className="tn-card" style={{ flex: 1, background: '#111827', color: '#fff' }}><div style={{ fontSize: 11, color: '#d1d5db' }}>Total Trips</div><div style={{ fontSize: 20, fontWeight: 900 }}>{completedCount}</div></div>
-              <div className="tn-card" style={{ flex: 1, background: '#111827', color: '#facc15' }}><div style={{ fontSize: 11, color: '#d1d5db' }}>Total Spent</div><div style={{ fontSize: 20, fontWeight: 900 }}>₹{totalSpent}</div></div>
+            <div className="tn-card" style={{ background: '#111827', color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <div style={{ fontSize: 11, color: '#d1d5db' }}>Total Trips</div>
+                <div style={{ fontSize: 22, fontWeight: 900 }}>{completedCount}</div>
+              </div>
+              <div style={{ textAlign: 'right' }}>
+                <div style={{ fontSize: 11, color: '#d1d5db' }}>Total Spent</div>
+                <div style={{ fontSize: 22, fontWeight: 900, color: '#facc15' }}>₹{totalSpent}</div>
+              </div>
             </div>
             {(navTab === 'bookings'
               ? history.filter((t) => ['requested', 'accepted', 'arrived', 'started'].includes(t.status) || t.trip_type === 'scheduled')
@@ -2464,50 +2402,53 @@ export default function App() {
         ) : navTab === 'profile' ? (
           /* CUSTOMER PROFILE PAGE */
           <div style={{ display: 'grid', gap: 12 }}>
-            <div className="tn-card" style={{ display: 'grid', justifyItems: 'center', gap: 8, textAlign: 'center', background: 'linear-gradient(180deg,#fff7cc,#ffffff)' }}>
-              <div style={{ width: 84, height: 84, borderRadius: '50%', background: '#fef08a', overflow: 'hidden', display: 'grid', placeItems: 'center', fontWeight: 900, fontSize: 28, border: '3px solid #facc15' }}>
-                {user?.avatar_url ? (
-                  <img src={user.avatar_url} alt="Profile" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                ) : (
-                  (user?.name || name || 'U')[0].toUpperCase()
-                )}
-              </div>
+            <div style={{ display: 'grid', justifyItems: 'center', gap: 8, textAlign: 'center' }}>
+              <label style={{ position: 'relative', cursor: 'pointer' }}>
+                <div style={{ width: 92, height: 92, borderRadius: '50%', background: '#fef08a', overflow: 'hidden', display: 'grid', placeItems: 'center', fontWeight: 900, fontSize: 28, border: '3px solid #facc15' }}>
+                  {user?.avatar_url ? (
+                    <img src={user.avatar_url} alt="Profile" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  ) : (
+                    (user?.name || name || 'U')[0].toUpperCase()
+                  )}
+                </div>
+                <span style={{ position: 'absolute', right: 0, bottom: 0, width: 26, height: 26, borderRadius: '50%', background: '#facc15', display: 'grid', placeItems: 'center', fontSize: 12, fontWeight: 900 }}>✎</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = async () => {
+                      try {
+                        const r = await apiRequest('/auth/avatar', { method: 'PATCH', token, body: { avatarUrl: String(reader.result || '') } });
+                        if (r.user) setUser(r.user);
+                        setNotice('Profile photo updated');
+                      } catch (err) {
+                        setError(err.message);
+                      }
+                    };
+                    reader.readAsDataURL(file);
+                  }}
+                />
+              </label>
               <div>
-                <div style={{ fontWeight: 900, fontSize: 22 }}>{user?.name || name || 'Rider'}</div>
+                <div style={{ fontWeight: 900, fontSize: 26 }}>{user?.name || name || 'Rider'}</div>
                 <div style={{ fontSize: 13, color: '#6b7280' }}>
                   +91 {user?.phone || phone}
                 </div>
                 <div style={{ marginTop: 6, display: 'inline-flex', background: '#111827', color: '#fff', borderRadius: 999, padding: '4px 10px', fontSize: 12, fontWeight: 800 }}>
-                  ★ 4.8 · {completedCount} {completedCount === 1 ? 'ride' : 'rides'}
+                  ★ 4.8 · Customer Since 2023
                 </div>
-                <label style={{ display: 'block', marginTop: 8, fontSize: 12, fontWeight: 700, color: '#b45309', cursor: 'pointer' }}>
-                  Change Photo
-                  <input
-                    type="file"
-                    accept="image/*"
-                    style={{ display: 'none' }}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      const reader = new FileReader();
-                      reader.onload = async () => {
-                        try {
-                          const r = await apiRequest('/auth/avatar', { method: 'PATCH', token, body: { avatarUrl: String(reader.result || '') } });
-                          if (r.user) setUser(r.user);
-                          setNotice('Profile photo updated');
-                        } catch (err) {
-                          setError(err.message);
-                        }
-                      };
-                      reader.readAsDataURL(file);
-                    }}
-                  />
-                </label>
               </div>
             </div>
-            <div className="tn-role-toggle">
-              <button type="button" className="active">{s.iamCustomer}</button>
-              <button type="button" onClick={() => { window.location.href = `${window.location.origin}/driver`; }}>{s.iamDriver}</button>
+            <div className="tn-card" style={{ display: 'grid', gap: 8 }}>
+              <div style={{ fontWeight: 800 }}>I am</div>
+              <div className="tn-role-toggle">
+                <button type="button" className="active">{s.iamCustomer}</button>
+                <button type="button" onClick={() => { window.location.href = `${window.location.origin}/driver`; }}>{s.iamDriver}</button>
+              </div>
             </div>
 
             <div className="tn-card" style={{ display: 'grid', gap: 8 }}>
@@ -2842,7 +2783,11 @@ export default function App() {
           </div>
         ) : navTab === 'tour' ? (
           <div style={{ display: 'grid', gap: 12 }}>
-            <div style={{ background: '#111827', color: '#fff', borderRadius: 18, padding: 16 }}>
+            <div style={{ background: 'linear-gradient(180deg,#111827,#1f2937)', color: '#fff', borderRadius: 18, padding: 16 }}>
+              <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+                <span style={{ background: '#facc15', color: '#111827', borderRadius: 999, padding: '4px 10px', fontSize: 11, fontWeight: 800 }}>38 Districts</span>
+                <span style={{ background: '#374151', color: '#fff', borderRadius: 999, padding: '4px 10px', fontSize: 11, fontWeight: 800 }}>1 Day Tour</span>
+              </div>
               <div style={{ fontWeight: 900, fontSize: 22 }}>{s.allDistricts}</div>
               <div style={{ color: '#facc15', fontWeight: 800, marginTop: 4 }}>ஒரு நாள் சுற்றுலா</div>
             </div>

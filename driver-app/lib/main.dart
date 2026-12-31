@@ -41,7 +41,8 @@ class DriverRootPage extends StatefulWidget {
 class _DriverRootPageState extends State<DriverRootPage> {
   String _lang = 'ta';
   String _token = '';
-  int _tab = 0;
+  int _tab = 2;
+  String _driverMode = 'available';
 
   final _phoneCtrl = TextEditingController(text: '9111111111');
   final _nameCtrl = TextEditingController(text: 'Senthil Kumar');
@@ -291,25 +292,20 @@ class _DriverRootPageState extends State<DriverRootPage> {
       appBar: AppBar(
         backgroundColor: _cream,
         elevation: 0,
-        title: Row(
-          children: [
-            Image.asset('assets/tn-ride-logo.png', height: 36),
-            const SizedBox(width: 8),
-            const Text('TN ', style: TextStyle(fontWeight: FontWeight.w900, color: _dark)),
-            Text('RIDE ', style: TextStyle(fontWeight: FontWeight.w900, color: _amber, fontStyle: FontStyle.italic)),
-            Text(isTa ? 'ஓட்டுநர்' : 'Driver', style: const TextStyle(fontSize: 14, color: Colors.black54)),
-          ],
-        ),
+        title: Image.asset('assets/tn-ride-logo.png', height: 48),
         actions: [
-          TextButton(
-            onPressed: () => setState(() => _lang = isTa ? 'en' : 'ta'),
-            child: Text(isTa ? 'EN' : 'தமிழ்', style: const TextStyle(color: _dark, fontWeight: FontWeight.bold)),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Text(
+              _tab == 1 ? 'Settings' : _tab == 4 ? 'Profile' : _tab == 0 ? 'My History' : _tab == 3 ? 'One Day Tour' : (isTa ? 'ஓட்டுநர்' : 'Driver'),
+              style: const TextStyle(fontWeight: FontWeight.w900, color: _dark),
+            ),
           ),
         ],
       ),
       body: _token.isEmpty
           ? _buildLogin(isTa)
-          : IndexedStack(index: _tab, children: [_buildHome(isTa), _buildVerification(isTa), _buildEarnings(isTa), _buildProfile(isTa)]),
+          : IndexedStack(index: _tab, children: [_buildHistory(isTa), _buildSettings(isTa), _buildHome(isTa), _buildTour(isTa), _buildProfile(isTa)]),
       bottomNavigationBar: _token.isEmpty
           ? null
           : NavigationBar(
@@ -317,9 +313,10 @@ class _DriverRootPageState extends State<DriverRootPage> {
               indicatorColor: const Color(0xFFFEF3C7),
               onDestinationSelected: (i) => setState(() => _tab = i),
               destinations: [
+                NavigationDestination(icon: const Icon(Icons.history), label: isTa ? 'வரலாறு' : 'History'),
+                NavigationDestination(icon: const Icon(Icons.settings), label: isTa ? 'அமைப்புகள்' : 'Settings'),
                 NavigationDestination(icon: const Icon(Icons.home), label: isTa ? 'முகப்பு' : 'Home'),
-                NavigationDestination(icon: const Icon(Icons.verified_user), label: isTa ? 'சரிபார்ப்பு' : 'Verify'),
-                NavigationDestination(icon: const Icon(Icons.account_balance_wallet), label: isTa ? 'வருமானம்' : 'Earnings'),
+                NavigationDestination(icon: const Icon(Icons.map), label: isTa ? 'சுற்றுலா' : 'One Day Tour'),
                 NavigationDestination(icon: const Icon(Icons.person), label: isTa ? 'சுயவிவரம்' : 'Profile'),
               ],
             ),
@@ -475,6 +472,58 @@ class _DriverRootPageState extends State<DriverRootPage> {
     );
   }
 
+  Widget _buildHistory(bool isTa) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          color: _dark,
+          child: ListTile(
+            title: const Text('Total Earnings', style: TextStyle(color: Colors.white70)),
+            trailing: Text('₹${_earnings?['summary']?['total_fare_collected'] ?? '0.00'}', style: const TextStyle(color: _gold, fontWeight: FontWeight.w900, fontSize: 20)),
+          ),
+        ),
+        if (_activeTrip != null)
+          Card(child: ListTile(title: Text('${_activeTrip!['pickup_address']} → ${_activeTrip!['drop_address']}'), subtitle: Text('${_activeTrip!['status']}'))),
+        if (_activeTrip == null) const Card(child: ListTile(title: Text('No trips yet.'))),
+      ],
+    );
+  }
+
+  Widget _buildSettings(bool isTa) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        ListTile(title: const Text('Edit Profile'), subtitle: const Text('Manage your personal details'), onTap: () => setState(() => _tab = 4)),
+        ListTile(title: const Text('My Vehicles'), subtitle: Text(_vehCtrl.text), onTap: () => setState(() => _tab = 4)),
+        ListTile(title: const Text('Documents'), subtitle: const Text('Licence, RC, Insurance'), onTap: () => setState(() => _tab = 4)),
+        ListTile(title: const Text('Outstation Districts'), subtitle: const Text('Choose districts for 1 Day Tour trips'), onTap: () => setState(() => _tab = 3)),
+        ListTile(
+          title: const Text('SOS Emergency Button'),
+          subtitle: const Text('Call 112 for urgent help'),
+          onTap: () async {
+            final tel = Uri.parse('tel:112');
+            if (await canLaunchUrl(tel)) await launchUrl(tel);
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTour(bool isTa) {
+    const districts = ['Ariyalur', 'Chengalpattu', 'Chennai', 'Coimbatore', 'Cuddalore', 'Dharmapuri', 'Dindigul', 'Erode', 'Kallakurichi', 'Kanchipuram', 'Kanyakumari', 'Karur', 'Krishnagiri', 'Madurai', 'Mayiladuthurai', 'Nagapattinam', 'Namakkal', 'Nilgiris', 'Perambalur', 'Pudukkottai', 'Ramanathapuram', 'Ranipet', 'Salem', 'Sivaganga', 'Tenkasi', 'Thanjavur', 'Theni', 'Thoothukudi', 'Tiruchirappalli', 'Tirunelveli', 'Tirupathur', 'Tiruppur', 'Tiruvallur', 'Tiruvannamalai', 'Tiruvarur', 'Vellore', 'Viluppuram', 'Virudhunagar'];
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(isTa ? 'அனைத்து 38 மாவட்டங்கள்' : 'All 38 Districts', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+        const Text('ஒரு நாள் சுற்றுலா', style: TextStyle(color: Color(0xFFB45309), fontWeight: FontWeight.w800)),
+        const SizedBox(height: 8),
+        for (final d in districts)
+          Card(child: ListTile(title: Text(d, style: const TextStyle(fontWeight: FontWeight.w800)), trailing: const Text('1 Day Tour'), onTap: () => setState(() { _driverMode = 'outstation'; _tab = 2; }))),
+      ],
+    );
+  }
+
   Widget _buildProfile(bool isTa) {
     final online = _driver?['is_online'] == true;
     return ListView(
@@ -482,17 +531,33 @@ class _DriverRootPageState extends State<DriverRootPage> {
       children: [
         Center(child: Image.asset('assets/tn-ride-logo.png', height: 72)),
         const SizedBox(height: 8),
+        const CircleAvatar(radius: 42, backgroundColor: Color(0xFFFEF08A), child: Icon(Icons.person, size: 42, color: _dark)),
+        const SizedBox(height: 8),
         Text(_nameCtrl.text, textAlign: TextAlign.center, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
         Text('+91 ${_phoneCtrl.text}', textAlign: TextAlign.center),
+        const Text('★ 4.8 · Driver Since 2023', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w800)),
         const SizedBox(height: 12),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                Expanded(child: OutlinedButton(onPressed: () {}, child: const Text('Customer'))),
+                const SizedBox(width: 8),
+                Expanded(child: ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: _dark, foregroundColor: Colors.white), onPressed: () {}, child: const Text('Driver'))),
+              ],
+            ),
+          ),
+        ),
         const Text('Driver Status', style: TextStyle(fontWeight: FontWeight.w900)),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
           children: [
-            ChoiceChip(label: const Text('Available'), selected: online && _activeTrip == null, onSelected: (_) { if (!online) _toggleOnline(true); }),
+            ChoiceChip(label: const Text('Available'), selected: online && _activeTrip == null && _driverMode != 'outstation', onSelected: (_) { setState(() => _driverMode = 'available'); if (!online) _toggleOnline(true); }),
             ChoiceChip(label: const Text('On Trip'), selected: _activeTrip != null, onSelected: (_) {}),
-            ChoiceChip(label: const Text('Offline'), selected: !online, onSelected: (_) { if (online) _toggleOnline(false); }),
+            ChoiceChip(label: const Text('Outstation'), selected: online && _driverMode == 'outstation' && _activeTrip == null, onSelected: (_) { setState(() => _driverMode = 'outstation'); if (!online) _toggleOnline(true); }),
+            ChoiceChip(label: const Text('Offline'), selected: !online, onSelected: (_) { setState(() => _driverMode = 'offline'); if (online) _toggleOnline(false); }),
           ],
         ),
         const SizedBox(height: 12),
@@ -506,15 +571,17 @@ class _DriverRootPageState extends State<DriverRootPage> {
         Card(
           color: _dark,
           child: const ListTile(
-            title: Text('₹99 Only / Month', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
-            subtitle: Text('No Commission • Unlimited Trips', style: TextStyle(color: Color(0xFFFACC15))),
+            title: Text('Monthly Plan', style: TextStyle(color: Colors.white70)),
+            subtitle: Text('₹99 Only / Month\nNo Commission • Unlimited Trips', style: TextStyle(color: Color(0xFFFACC15), fontWeight: FontWeight.w800)),
           ),
         ),
         ElevatedButton(
           style: ElevatedButton.styleFrom(backgroundColor: _gold, foregroundColor: _dark, shape: const StadiumBorder()),
-          onPressed: () => setState(() => _tab = 1),
+          onPressed: () => setState(() => _tab = 4),
           child: const Text('Edit Profile', style: TextStyle(fontWeight: FontWeight.w900)),
         ),
+        const SizedBox(height: 12),
+        _buildVerification(isTa),
       ],
     );
   }
