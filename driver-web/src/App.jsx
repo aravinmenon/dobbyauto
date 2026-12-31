@@ -1271,6 +1271,11 @@ export default function App() {
               </div>
               <button type="button" onClick={() => setProfileEditing(true)} style={{ border: 'none', background: 'transparent', fontSize: 20, cursor: 'pointer' }}>›</button>
             </div>
+            <div className="card" style={{ background: '#111827', color: '#fff', display: 'grid', gap: 4 }}>
+              <div style={{ fontSize: 12, color: '#d1d5db' }}>Monthly Plan</div>
+              <div style={{ fontWeight: 900, fontSize: 20 }}>₹99 Only / Month</div>
+              <div style={{ fontSize: 12, color: '#facc15' }}>No Commission • Unlimited Trips</div>
+            </div>
             <button type="button" className="btn gold" onClick={() => setProfileEditing((v) => !v)}>Edit Profile</button>
             {profileEditing && (
             <>

@@ -503,6 +503,13 @@ class _DriverRootPageState extends State<DriverRootPage> {
             trailing: Text(_driver?['approval_status']?.toString() ?? 'pending'),
           ),
         ),
+        Card(
+          color: _dark,
+          child: const ListTile(
+            title: Text('₹99 Only / Month', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
+            subtitle: Text('No Commission • Unlimited Trips', style: TextStyle(color: Color(0xFFFACC15))),
+          ),
+        ),
         ElevatedButton(
           style: ElevatedButton.styleFrom(backgroundColor: _gold, foregroundColor: _dark, shape: const StadiumBorder()),
           onPressed: () => setState(() => _tab = 1),
