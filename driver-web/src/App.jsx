@@ -63,7 +63,9 @@ export default function App() {
   const [socialPrompt, setSocialPrompt] = useState(null);
   const [businessAds, setBusinessAds] = useState([]);
   const [token, setToken] = useState(() => localStorage.getItem('dobby_drv_token') || '');
-  const [tab, setTab] = useState('home'); // home | requests | trips | earnings | profile
+  const [tab, setTab] = useState('home'); // home | requests | trips | earnings | history | profile
+  const [tripHistory, setTripHistory] = useState([]);
+  const [historyFilter, setHistoryFilter] = useState('all');
 
   const [user, setUser] = useState(null);
   const [driver, setDriver] = useState(null);
@@ -144,14 +146,16 @@ export default function App() {
   const refresh = useCallback(async () => {
     if (!token) return;
     try {
-      const [meRes, profile, active, open, earn, demand] = await Promise.all([
+      const [meRes, profile, active, open, earn, demand, hist] = await Promise.all([
         apiRequest('/auth/me', { token }),
         apiRequest('/driver/profile', { token }),
         apiRequest('/trips/active', { token }),
         apiRequest('/driver/trips/open', { token }),
         apiRequest('/driver/earnings', { token }).catch(() => null),
         apiRequest('/driver/demand', { token }).catch(() => null),
+        apiRequest('/trips/history', { token }).catch(() => ({ trips: [] })),
       ]);
+      setTripHistory(hist.trips || []);
       setDemandData(demand);
       setUser(meRes.user);
       setNeedsCredentials(Boolean(meRes.needsCredentials || meRes.user?.needsCredentials));
@@ -610,7 +614,7 @@ export default function App() {
         <div className="main-scroll" style={{ paddingTop: 24, paddingBottom: 24 }}>
           <div className="auth-box">
             <div style={{ textAlign: 'center', marginBottom: 4 }}>
-              <img src="tn-ride-logo.png" alt="TN RIDE" style={{ width: 140, height: 'auto', borderRadius: 14, background: '#fff', padding: 6, marginBottom: 6 }} />
+              <img src="tn-ride-logo.png" alt="TN RIDE" style={{ width: 168, height: 'auto', objectFit: 'contain', background: '#fff', marginBottom: 6 }} />
               <div style={{ fontWeight: 900, fontSize: 20, color: '#171717' }}>
                 {s.title}
               </div>
@@ -774,7 +778,7 @@ export default function App() {
         {/* Top Bar */}
         <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#171717', color: '#fff' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <img src="tn-ride-logo.png" alt="TN RIDE" style={{ width: 42, height: 36, borderRadius: 8, objectFit: 'contain', background: '#fff', padding: 2 }} />
+            <img src="tn-ride-logo.png" alt="TN RIDE" style={{ width: 46, height: 46, borderRadius: 10, objectFit: 'contain', background: '#fff', padding: 2 }} />
             <div>
               <div style={{ fontWeight: 900, fontSize: 17, color: '#FFD000' }}>{s.title}</div>
               <div style={{ fontSize: 12, color: '#d1d5db' }}>{user?.name || 'Partner'} • {driver?.vehicle_number || 'Setup vehicle'}</div>
@@ -1093,9 +1097,95 @@ export default function App() {
           </div>
         )}
 
+        {tab === 'history' && (
+          <div style={{ display: 'grid', gap: 12 }}>
+            <h3 style={{ margin: 0 }}>My History</h3>
+            <div style={{ display: 'flex', gap: 8 }}>
+              {['all', 'completed', 'cancelled'].map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`btn ${historyFilter === id ? 'dark' : 'outline'}`}
+                  style={{ width: 'auto', padding: '7px 14px' }}
+                  onClick={() => setHistoryFilter(id)}
+                >
+                  {id[0].toUpperCase() + id.slice(1)}
+                </button>
+              ))}
+            </div>
+            <div className="card" style={{ background: '#171717', color: '#fff', display: 'flex', justifyContent: 'space-between' }}>
+              <div>
+                <div style={{ fontSize: 12, color: '#d1d5db' }}>Total Trips</div>
+                <div style={{ fontSize: 22, fontWeight: 900 }}>{tripHistory.filter((t) => t.status === 'completed').length}</div>
+              </div>
+              <div style={{ textAlign: 'right' }}>
+                <div style={{ fontSize: 12, color: '#d1d5db' }}>Total Earnings</div>
+                <div style={{ fontSize: 22, fontWeight: 900, color: '#FFD000' }}>
+                  ₹{tripHistory.filter((t) => t.status === 'completed').reduce((sum, t) => sum + Number(t.final_fare || t.estimated_fare || 0), 0)}
+                </div>
+              </div>
+            </div>
+            {tripHistory.filter((t) => historyFilter === 'all' || t.status === historyFilter).length === 0 ? (
+              <div className="card" style={{ color: '#6b7280' }}>No trips yet.</div>
+            ) : (
+              tripHistory
+                .filter((t) => historyFilter === 'all' || t.status === historyFilter)
+                .map((t) => (
+                  <div key={t.id} className="card" style={{ display: 'grid', gap: 4 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800 }}>
+                      <span>{t.pickup_address} → {t.drop_address}</span>
+                      <span>₹{t.final_fare || t.estimated_fare}</span>
+                    </div>
+                    <div style={{ fontSize: 12, color: '#6b7280' }}>{String(t.status || '').toUpperCase()} • {t.estimated_km || '-'} km</div>
+                  </div>
+                ))
+            )}
+          </div>
+        )}
+
         {/* TAB 5: PROFILE & KYC DOCUMENTS */}
         {tab === 'profile' && (
           <div style={{ display: 'grid', gap: 12 }}>
+            <div className="card" style={{ display: 'grid', justifyItems: 'center', gap: 8, textAlign: 'center' }}>
+              <img src="tn-ride-logo.png" alt="TN RIDE" style={{ width: 92, height: 92, objectFit: 'contain' }} />
+              <div style={{ fontWeight: 900, fontSize: 22 }}>{user?.name || 'Driver'}</div>
+              <div style={{ fontSize: 13, color: '#6b7280' }}>+91 {user?.phone || phone}</div>
+              <div style={{ background: '#111827', color: '#fff', borderRadius: 999, padding: '4px 10px', fontSize: 12, fontWeight: 800 }}>
+                ★ {driver?.rating || '4.8'} · Driver
+              </div>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <button type="button" className="btn outline" onClick={() => { window.location.href = window.location.origin; }}>I am a Customer</button>
+              <button type="button" className="btn dark">I am a Driver</button>
+            </div>
+            <div className="card" style={{ display: 'grid', gap: 8 }}>
+              <div style={{ fontWeight: 800 }}>Driver Status</div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                {[
+                  { id: 'available', label: 'Available', active: Boolean(driver?.is_online) && !activeTrip },
+                  { id: 'ontrip', label: 'On Trip', active: Boolean(activeTrip) },
+                  { id: 'offline', label: 'Offline', active: !driver?.is_online },
+                ].map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`btn ${item.active ? 'dark' : 'outline'}`}
+                    onClick={() => {
+                      if (item.id === 'available' && !driver?.is_online) toggleOnline();
+                      if (item.id === 'offline' && driver?.is_online) toggleOnline();
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="card" style={{ display: 'grid', gap: 6 }}>
+              <div style={{ fontWeight: 800 }}>Vehicle Details</div>
+              <div>Vehicle: {vehicleModel || vehicleType}</div>
+              <div>Number: {vehicleNumber || 'Not set'}</div>
+              <div>Licence: {licenseNumber ? 'On file' : 'Add licence below'}</div>
+            </div>
             <h3 style={{ margin: 0 }}>{s.profile}</h3>
             {expiringDocs.length > 0 && (
               <div className="card" style={{ background: '#fef3c7', fontSize: 12, fontWeight: 700 }}>
@@ -1199,7 +1289,7 @@ export default function App() {
           { id: 'home', label: s.home },
           { id: 'requests', label: s.requests },
           { id: 'trips', label: s.trips },
-          { id: 'earnings', label: s.earnings },
+          { id: 'history', label: 'History' },
           { id: 'profile', label: s.profile },
         ].map((item) => (
           <button key={item.id} onClick={() => setTab(item.id)} className={`nav-btn ${tab === item.id ? 'active' : ''}`}>

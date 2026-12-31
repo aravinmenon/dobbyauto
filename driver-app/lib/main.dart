@@ -247,8 +247,8 @@ class _DriverRootPageState extends State<DriverRootPage> {
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                      decoration: BoxDecoration(color: _gold, borderRadius: BorderRadius.circular(12)),
-                      child: const Text('TN RIDE', style: TextStyle(fontWeight: FontWeight.w900, color: _dark)),
+                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                      child: Image.asset('assets/tn-ride-logo.png', height: 56),
                     ),
                     const SizedBox(height: 18),
                     Text(isTa ? 'புதிய சவாரி அழைப்பு...' : 'Incoming Ride Request...', style: const TextStyle(color: Colors.white70)),
@@ -293,6 +293,8 @@ class _DriverRootPageState extends State<DriverRootPage> {
         elevation: 0,
         title: Row(
           children: [
+            Image.asset('assets/tn-ride-logo.png', height: 36),
+            const SizedBox(width: 8),
             const Text('TN ', style: TextStyle(fontWeight: FontWeight.w900, color: _dark)),
             Text('RIDE ', style: TextStyle(fontWeight: FontWeight.w900, color: _amber, fontStyle: FontStyle.italic)),
             Text(isTa ? 'ஓட்டுநர்' : 'Driver', style: const TextStyle(fontSize: 14, color: Colors.black54)),
@@ -327,6 +329,8 @@ class _DriverRootPageState extends State<DriverRootPage> {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
+        Image.asset('assets/tn-ride-logo.png', height: 140),
+        const SizedBox(height: 12),
         Text(isTa ? 'TN Ride ஓட்டுநர் உள்நுழைவு' : 'Welcome to TN Ride Driver', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
         if (_error.isNotEmpty) Text(_error, style: const TextStyle(color: Colors.red)),
         const SizedBox(height: 14),

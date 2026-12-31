@@ -222,6 +222,8 @@ class _CustomerRootPageState extends State<CustomerRootPage> {
         elevation: 0,
         title: Row(
           children: [
+            Image.asset('assets/tn-ride-logo.png', height: 36),
+            const SizedBox(width: 8),
             const Text('TN ', style: TextStyle(fontWeight: FontWeight.w900, color: _dark)),
             Text('RIDE', style: TextStyle(fontWeight: FontWeight.w900, color: _amber, fontStyle: FontStyle.italic)),
           ],
@@ -255,6 +257,8 @@ class _CustomerRootPageState extends State<CustomerRootPage> {
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Image.asset('assets/tn-ride-logo.png', height: 140),
+          const SizedBox(height: 12),
           Text(_otpStep ? (isTa ? 'OTP சரிபார்ப்பு' : 'Verify OTP') : (isTa ? 'நல்வரவு TN Ride' : 'Welcome to TN Ride'),
               textAlign: TextAlign.center, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
           const SizedBox(height: 8),

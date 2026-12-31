@@ -237,7 +237,7 @@ export default function App() {
       <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#0f172a' }}>
         <form onSubmit={handleLogin} className="card" style={{ width: 380, padding: 28 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-            <img src="tn-ride-logo.png" alt="TN RIDE" style={{ width: 44, height: 38, borderRadius: 8, objectFit: 'contain', background: '#fff', padding: 2, border: '1px solid #fde68a' }} />
+            <img src="tn-ride-logo.png" alt="TN RIDE" style={{ width: 56, height: 56, borderRadius: 10, objectFit: 'contain', background: '#fff', padding: 2, border: '1px solid #fde68a' }} />
             <span style={{ background: '#f59e0b', padding: '6px 10px', borderRadius: 8, fontWeight: 800 }}>
               TN RIDE
             </span>
@@ -336,9 +336,7 @@ export default function App() {
       {/* Sidebar */}
       <aside style={{ width: 245, background: '#171717', color: '#fff', padding: 18, display: 'flex', flexDirection: 'column', gap: 6 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-          <span style={{ background: '#FFD000', color: '#171717', padding: '5px 10px', borderRadius: 8, fontWeight: 900 }}>
-            TN RIDE
-          </span>
+          <img src="tn-ride-logo.png" alt="TN RIDE" style={{ width: 48, height: 48, objectFit: 'contain', background: '#fff', borderRadius: 10, padding: 2 }} />
           <span style={{ fontSize: 12, color: '#9ca3af' }}>Admin Portal</span>
         </div>
 

@@ -1,33 +1,37 @@
 import React from 'react';
 
+const LOGO_SRC = 'tn-ride-logo.png';
+
 export function TnRideLogo({ compact = false, dark = false, hero = false }) {
   if (hero) {
     return (
       <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
         <img
-          src="tn-ride-logo.png"
+          src={LOGO_SRC}
           alt="TN RIDE — Tamil Nadu Travel Booking"
           style={{
-            width: 190,
+            width: 220,
             height: 'auto',
-            borderRadius: 16,
             objectFit: 'contain',
             background: '#ffffff',
-            padding: 6,
+            borderRadius: 18,
+            padding: 8,
           }}
         />
       </div>
     );
   }
+
+  const size = compact ? 46 : 58;
   return (
     <div style={{ display: 'inline-flex', alignItems: 'center', gap: compact ? 8 : 10 }}>
       <img
-        src="tn-ride-logo.png"
+        src={LOGO_SRC}
         alt="TN RIDE"
         style={{
-          width: compact ? 42 : 54,
-          height: compact ? 36 : 46,
-          borderRadius: 10,
+          width: size,
+          height: size,
+          borderRadius: 12,
           objectFit: 'contain',
           background: '#ffffff',
           padding: 2,
@@ -45,7 +49,7 @@ export function TnRideLogo({ compact = false, dark = false, hero = false }) {
         </div>
         {!compact && (
           <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1.1, color: dark ? '#D1D5DB' : '#6B7280', marginTop: 2 }}>
-            AUTO • CAR • GOODS
+            TAMIL NADU TRAVEL BOOKING
           </div>
         )}
       </div>
@@ -59,7 +63,7 @@ const VEHICLE_PHOTOS = {
   car: 'vehicles/mini.jpg',
   sedan: 'vehicles/sedan.jpg',
   suv: 'vehicles/suv.jpg',
-  goods: 'vehicles/suv.jpg',
+  goods: 'vehicles/tempo.jpg',
   van: 'vehicles/van.jpg',
   tempo: 'vehicles/tempo.jpg',
 };
@@ -70,7 +74,7 @@ const VEHICLE_PHOTO_LABELS = {
   car: 'Mini car',
   sedan: 'Sedan',
   suv: 'SUV',
-  goods: 'SUV',
+  goods: 'Goods Vehicle',
   van: 'Van',
   tempo: 'Tempo',
 };

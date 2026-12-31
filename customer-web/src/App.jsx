@@ -12,10 +12,12 @@ import {
   Home,
   Mail,
   LogOut,
+  Map as MapIcon,
   MapPin,
   MessageCircle,
   Phone,
   Printer,
+  Settings,
   Share2,
   ShieldAlert,
   Star,
@@ -30,6 +32,7 @@ import LocationSearch from './components/LocationSearch';
 import { TnRideLogo, VehicleIllustration } from './components/TnRideLogo';
 import { SocialLinks, shareRideToSocial, shareRideOnFacebook, copyRideForInstagram } from './components/SocialLinks';
 import { BusinessAds } from './components/BusinessAds';
+import { TN_DISTRICTS } from './data/tnDistricts';
 
 const VEHICLES = [
   { id: 'auto', label: 'Auto', sub: '₹40+', capacity: '3 Seater' },
@@ -38,6 +41,12 @@ const VEHICLES = [
   { id: 'suv', label: 'SUV', sub: '₹499+', capacity: '6 Seater' },
   { id: 'van', label: 'Van', sub: '₹699+', capacity: '8 Seater' },
   { id: 'tempo', label: 'Tempo', sub: '₹899+', capacity: '12 Seater' },
+];
+
+const HOME_VEHICLES = [
+  { id: 'auto', label: 'Auto', photo: 'auto' },
+  { id: 'sedan', label: 'Car', photo: 'sedan' },
+  { id: 'tempo', label: 'Goods Vehicle', photo: 'tempo' },
 ];
 
 const BOOKING_TYPES = [
@@ -54,7 +63,7 @@ export default function App() {
   const [lang, setLang] = useState(() => localStorage.getItem('dobby_lang') || 'en');
   const [token, setToken] = useState(() => localStorage.getItem('dobby_cust_token') || '');
   const [authStep, setAuthStep] = useState(() => (localStorage.getItem('dobby_cust_token') ? 'done' : 'phone')); // phone | otp | profile
-  const [navTab, setNavTab] = useState('home'); // home | trips | history | support | profile
+  const [navTab, setNavTab] = useState('home'); // home | trips | history | settings | tour | support | profile
   const [bookingStep, setBookingStep] = useState('home'); // home | review
 
   const [phone, setPhone] = useState(() => localStorage.getItem('dobby_last_phone') || '');
@@ -134,6 +143,10 @@ export default function App() {
   });
   const [socialPrompt, setSocialPrompt] = useState(null);
   const [homeData, setHomeData] = useState({ cities: [], travelPackages: [], banners: [], coupons: [], ads: [] });
+  const [showAllVehicles, setShowAllVehicles] = useState(false);
+  const [showMoreRideOptions, setShowMoreRideOptions] = useState(false);
+  const [historyFilter, setHistoryFilter] = useState('all');
+  const [tourQuery, setTourQuery] = useState('');
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [notifications, setNotifications] = useState([]);
@@ -907,10 +920,10 @@ export default function App() {
   // SPLASH SCREEN
   if (showSplash) {
     return (
-      <div className="tn-shell" style={{ background: '#171717', color: '#FFFFFF', justifyContent: 'center', alignItems: 'center', gap: 16 }}>
+      <div className="tn-shell" style={{ background: '#ffffff', color: '#111827', justifyContent: 'center', alignItems: 'center', gap: 16 }}>
         <TnRideLogo hero />
-        <div style={{ fontSize: 12, color: '#D1D5DB', letterSpacing: 1.5, textTransform: 'uppercase' }}>
-          Tamil Nadu Taxi & Travel
+        <div style={{ fontSize: 12, color: '#6b7280', letterSpacing: 1.5, textTransform: 'uppercase' }}>
+          Tamil Nadu Travel Booking
         </div>
       </div>
     );
@@ -1510,6 +1523,11 @@ export default function App() {
       <header style={{ padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', maxWidth: 1200, width: '100%', margin: '0 auto' }}>
         <TnRideLogo compact />
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {navTab !== 'home' && (
+            <div style={{ fontWeight: 900, fontSize: 16, marginRight: 4 }}>
+              {navTab === 'settings' ? s.navSettings : navTab === 'profile' ? s.navProfile : navTab === 'history' ? s.navHistory : navTab === 'tour' ? s.navTour : ''}
+            </div>
+          )}
           <button
             onClick={() => {
               setShowNotifications((p) => !p);
@@ -1934,73 +1952,8 @@ export default function App() {
               <div className="tn-desktop-split">
                 <div className="tn-grid">
                   <div>
-                    <h1 style={{ margin: 0, fontSize: 24, fontWeight: 900 }}>{s.hi} {user?.name || name} 👋</h1>
+                    <h1 style={{ margin: 0, fontSize: 26, fontWeight: 900 }}>{s.hi} {user?.name || name} 👋</h1>
                     <div style={{ fontSize: 13, color: '#6b7280' }}>{s.whereTo}</div>
-                  </div>
-
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    {['now', 'later'].map((when) => (
-                      <button
-                        key={when}
-                        type="button"
-                        className="tn-btn-outline"
-                        onClick={() => setRideWhen(when)}
-                        style={{
-                          flex: 1,
-                          borderColor: rideWhen === when ? '#f59e0b' : undefined,
-                          background: rideWhen === when ? '#fffbeb' : undefined,
-                        }}
-                      >
-                        {when === 'now' ? s.rideNow : s.rideLater}
-                      </button>
-                    ))}
-                  </div>
-                  {rideWhen === 'later' && (
-                    <input
-                      className="tn-input"
-                      type="datetime-local"
-                      value={scheduledAt}
-                      onChange={(e) => setScheduledAt(e.target.value)}
-                    />
-                  )}
-                  {tripType === 'rental' && (
-                    <label style={{ fontSize: 12, fontWeight: 700 }}>
-                      Rental hours
-                      <input
-                        className="tn-input"
-                        type="number"
-                        min="1"
-                        max="24"
-                        value={rentalHours}
-                        onChange={(e) => setRentalHours(Number(e.target.value) || 1)}
-                        style={{ marginTop: 4 }}
-                      />
-                    </label>
-                  )}
-                  <div className="tn-hscroll">
-                    {BOOKING_TYPES.map((bt) => (
-                      <button
-                        key={bt.id}
-                        type="button"
-                        className="tn-btn-outline"
-                        onClick={() => {
-                          setTripType(bt.id);
-                          if (bt.id === 'scheduled') setRideWhen('later');
-                        }}
-                        style={{
-                          width: 'auto',
-                          flexShrink: 0,
-                          whiteSpace: 'nowrap',
-                          padding: '6px 12px',
-                          fontSize: 12,
-                          borderColor: tripType === bt.id ? '#f59e0b' : undefined,
-                          background: tripType === bt.id ? '#FFD000' : undefined,
-                          color: tripType === bt.id ? '#171717' : undefined,
-                        }}
-                      >
-                        {bt.label}
-                      </button>
-                    ))}
                   </div>
 
                   <div className="tn-card" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 10 }}>
@@ -2084,7 +2037,7 @@ export default function App() {
                       </div>
                     ))}
 
-                    {stops.length < 2 && (
+                    {showMoreRideOptions && stops.length < 2 && (
                       <button
                         type="button"
                         onClick={() => setStops((prev) => [...prev, { lat: null, lng: null, address: '' }])}
@@ -2124,6 +2077,8 @@ export default function App() {
                     )}
                   </div>
 
+                  {showMoreRideOptions && (
+                  <>
                   <div style={{ display: 'flex', gap: 8 }}>
                     <button type="button" className="tn-btn-outline" style={{ flex: 1 }} onClick={() => applySavedPlace('home', 'pickup')}>
                       {s.savedHome}
@@ -2211,60 +2166,136 @@ export default function App() {
                       <input className="tn-input" value={goodsDetails} onChange={(e) => setGoodsDetails(e.target.value)} placeholder={s.goodsHint} />
                     )}
                   </div>
+                  </>
+                  )}
 
                   <div>
-                    <div style={{ fontWeight: 800, fontSize: 14, marginBottom: 8 }}>{s.chooseVehicle}</div>
-                    <div className="tn-hscroll">
-                      {VEHICLES.map((v) => (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                      <div style={{ fontWeight: 800, fontSize: 16 }}>{s.chooseVehicle}</div>
+                      <button type="button" onClick={() => setShowAllVehicles((v) => !v)} style={{ border: 'none', background: 'transparent', color: '#6b7280', fontWeight: 700, cursor: 'pointer' }}>
+                        {s.viewAll} ›
+                      </button>
+                    </div>
+                    <div className={showAllVehicles ? 'tn-hscroll' : 'tn-home-vehicles'}>
+                      {(showAllVehicles ? VEHICLES : HOME_VEHICLES).map((v) => (
                         <button
                           key={v.id}
                           onClick={() => setVehicleType(v.id)}
-                          className={`tn-veh-card ${vehicleType === v.id ? 'active' : ''}`}
-                          style={{ minWidth: 108, flex: '0 0 auto' }}
+                          className={`tn-veh-card ${vehicleType === v.id || (v.id === 'sedan' && ['mini', 'sedan', 'suv'].includes(vehicleType) && !showAllVehicles) || (v.id === 'tempo' && ['van', 'tempo'].includes(vehicleType) && !showAllVehicles) ? 'active' : ''}`}
+                          style={showAllVehicles ? { minWidth: 108, flex: '0 0 auto' } : undefined}
                         >
-                          {vehicleType === v.id && (
+                          {(vehicleType === v.id || (v.id === 'sedan' && ['mini', 'sedan'].includes(vehicleType) && !showAllVehicles)) && (
                             <span style={{ position: 'absolute', top: 6, right: 6, width: 16, height: 16, borderRadius: '50%', background: '#facc15', fontSize: 10, fontWeight: 900, display: 'grid', placeItems: 'center', zIndex: 1 }}>✓</span>
                           )}
-                          <VehicleIllustration type={v.id} size={78} />
+                          <VehicleIllustration type={v.photo || v.id} size={78} />
                           <div style={{ fontWeight: 800, fontSize: 12, marginTop: 4 }}>{v.label}</div>
-                          <div style={{ fontSize: 10, color: '#6b7280' }}>{v.capacity}</div>
-                          <div style={{ fontSize: 11, fontWeight: 800, color: '#111827', marginTop: 2 }}>{vehicleFares[v.id] ? `₹${vehicleFares[v.id]}` : v.sub}</div>
+                          <div style={{ fontSize: 11, fontWeight: 800, color: '#111827', marginTop: 2 }}>
+                            {vehicleFares[v.id] ? `₹${vehicleFares[v.id]} onwards` : (VEHICLES.find((item) => item.id === v.id)?.sub || v.sub)}
+                          </div>
                         </button>
                       ))}
                     </div>
                   </div>
 
-                  <div className="tn-card" style={{ display: 'grid', gap: 8 }}>
-                    <div style={{ fontWeight: 800, fontSize: 14 }}>{s.fareAuto}</div>
-                    {fareLoading && <div style={{ fontSize: 12, color: '#6b7280' }}>Calculating km and price...</div>}
-                    {vehicleEstimates[vehicleType] && (
-                      <>
-                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                          <div>
-                            <div style={{ fontSize: 11, color: '#6b7280' }}>{s.fareKm}</div>
-                            <div style={{ fontWeight: 900, fontSize: 20 }}>{vehicleEstimates[vehicleType].distanceKm} km</div>
-                          </div>
-                          <div style={{ textAlign: 'right' }}>
-                            <div style={{ fontSize: 11, color: '#6b7280' }}>{s.farePrice}</div>
-                            <div style={{ fontWeight: 900, fontSize: 20 }}>₹{vehicleEstimates[vehicleType].estimatedFare}</div>
-                          </div>
-                        </div>
-                        <div style={{ fontSize: 12, color: '#6b7280' }}>
-                          {pickup.address} → {drop.address}
-                        </div>
-                        <div style={{ fontSize: 12, color: '#6b7280' }}>
-                          {s.fareBase} ₹{vehicleEstimates[vehicleType].baseFare} / {vehicleEstimates[vehicleType].baseKm} km
-                          {vehicleEstimates[vehicleType].extraKm > 0
-                            ? ` • ${s.fareExtra} ${vehicleEstimates[vehicleType].extraKm} × ₹${vehicleEstimates[vehicleType].perKmRate}`
-                            : ''}
-                        </div>
-                      </>
-                    )}
-                  </div>
+                  {vehicleEstimates[vehicleType] && (
+                    <div className="tn-card" style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <div>
+                        <div style={{ fontSize: 11, color: '#6b7280' }}>{s.fareKm}</div>
+                        <div style={{ fontWeight: 900, fontSize: 18 }}>{vehicleEstimates[vehicleType].distanceKm} km</div>
+                      </div>
+                      <div style={{ textAlign: 'right' }}>
+                        <div style={{ fontSize: 11, color: '#6b7280' }}>{s.farePrice}</div>
+                        <div style={{ fontWeight: 900, fontSize: 18 }}>₹{vehicleEstimates[vehicleType].estimatedFare}</div>
+                      </div>
+                    </div>
+                  )}
 
                   <button onClick={checkEstimateAndReview} className="tn-btn-gold">
                     {s.bookNow} <ArrowRight size={18} />
                   </button>
+
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                      <div style={{ fontWeight: 800, fontSize: 16 }}>{s.popularCities}</div>
+                      <button type="button" onClick={() => setNavTab('tour')} style={{ border: 'none', background: 'transparent', color: '#6b7280', fontWeight: 700, cursor: 'pointer' }}>
+                        {s.seeAll} ›
+                      </button>
+                    </div>
+                    <div className="tn-city-row">
+                      {(homeData.cities?.length ? homeData.cities : landmarks).slice(0, 8).map((city) => {
+                        const label = lang === 'ta' ? (city.nameTa || city.name || city.nameEn) : (city.name || city.nameEn);
+                        return (
+                          <button
+                            key={city.id}
+                            className="tn-city-card"
+                            onClick={() => setDrop({ lat: city.lat, lng: city.lng, address: label })}
+                          >
+                            <div className="tn-city-photo" style={{ background: city.color || '#fef3c7' }}>
+                              {String(label).slice(0, 2).toUpperCase()}
+                            </div>
+                            <div style={{ fontSize: 12, fontWeight: 800 }}>{String(label).split(' ')[0]}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <button type="button" className="tn-btn-outline" onClick={() => setShowMoreRideOptions((v) => !v)}>
+                    {s.moreRideOptions}
+                  </button>
+                  {showMoreRideOptions && (
+                    <div className="tn-card" style={{ display: 'grid', gap: 10 }}>
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        {['now', 'later'].map((when) => (
+                          <button
+                            key={when}
+                            type="button"
+                            className="tn-btn-outline"
+                            onClick={() => setRideWhen(when)}
+                            style={{
+                              flex: 1,
+                              borderColor: rideWhen === when ? '#f59e0b' : undefined,
+                              background: rideWhen === when ? '#fffbeb' : undefined,
+                            }}
+                          >
+                            {when === 'now' ? s.rideNow : s.rideLater}
+                          </button>
+                        ))}
+                      </div>
+                      {rideWhen === 'later' && (
+                        <input
+                          className="tn-input"
+                          type="datetime-local"
+                          value={scheduledAt}
+                          onChange={(e) => setScheduledAt(e.target.value)}
+                        />
+                      )}
+                      <div className="tn-hscroll">
+                        {BOOKING_TYPES.map((bt) => (
+                          <button
+                            key={bt.id}
+                            type="button"
+                            className="tn-btn-outline"
+                            onClick={() => {
+                              setTripType(bt.id);
+                              if (bt.id === 'scheduled') setRideWhen('later');
+                            }}
+                            style={{
+                              width: 'auto',
+                              flexShrink: 0,
+                              whiteSpace: 'nowrap',
+                              padding: '6px 12px',
+                              fontSize: 12,
+                              borderColor: tripType === bt.id ? '#f59e0b' : undefined,
+                              background: tripType === bt.id ? '#FFD000' : undefined,
+                            }}
+                          >
+                            {bt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="tn-desktop-sticky">
@@ -2298,28 +2329,6 @@ export default function App() {
                   )}
 
                   <BusinessAds ads={homeData.ads} title={s.businessAds} watchUrl={adsWatchUrl()} watchLabel={s.watchSocialAds} lang={lang} />
-
-                  <div>
-                    <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 8 }}>{s.popularCities} (Tamil Nadu)</div>
-                    <div className="tn-hscroll">
-                      {(homeData.cities?.length ? homeData.cities : landmarks).map((city) => {
-                        const label = lang === 'ta' ? (city.nameTa || city.name || city.nameEn) : (city.name || city.nameEn);
-                        return (
-                          <button
-                            key={city.id}
-                            onClick={() => setDrop({ lat: city.lat, lng: city.lng, address: label })}
-                            style={{ border: 'none', background: 'transparent', cursor: 'pointer', textAlign: 'center', minWidth: 74, flexShrink: 0 }}
-                          >
-                            <div style={{ width: 52, height: 52, borderRadius: '50%', background: city.color || '#fef3c7', border: '2px solid #171717', margin: '0 auto 4px', display: 'grid', placeItems: 'center', fontWeight: 900, fontSize: 14, color: '#171717' }}>
-                              {String(label).slice(0, 2).toUpperCase()}
-                            </div>
-                            <div style={{ fontSize: 11, fontWeight: 700, color: '#171717' }}>{String(label).split(' ')[0]}</div>
-                            {city.startingFare && <div style={{ fontSize: 9, color: '#6b7280' }}>From ₹{city.startingFare}</div>}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
 
                   {homeData.travelPackages?.length > 0 && (
                     <div>
@@ -2357,16 +2366,37 @@ export default function App() {
           /* MY TRIPS / BOOKINGS / HISTORY */
           <div style={{ display: 'grid', gap: 12 }}>
             <h2 style={{ margin: 0, fontSize: 22, fontWeight: 900 }}>
-              {navTab === 'bookings' ? 'Upcoming & Active Bookings' : s.myTrips}
+              {navTab === 'bookings' ? 'Upcoming & Active Bookings' : 'My History'}
             </h2>
+            {navTab === 'history' && (
+              <div className="tn-history-filters">
+                {[
+                  { id: 'all', label: 'All' },
+                  { id: 'completed', label: 'Completed' },
+                  { id: 'cancelled', label: 'Cancelled' },
+                ].map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={historyFilter === item.id ? 'active' : ''}
+                    onClick={() => setHistoryFilter(item.id)}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            )}
             <div style={{ display: 'flex', gap: 8 }}>
-              <div className="tn-card" style={{ flex: 1 }}><div style={{ fontSize: 11, color: '#6b7280' }}>Total Trips</div><div style={{ fontSize: 20, fontWeight: 900 }}>{completedCount}</div></div>
-              <div className="tn-card" style={{ flex: 1 }}><div style={{ fontSize: 11, color: '#6b7280' }}>Total Spent</div><div style={{ fontSize: 20, fontWeight: 900 }}>₹{totalSpent}</div></div>
-              <div className="tn-card" style={{ flex: 1, background: '#fef9c3' }}><div style={{ fontSize: 11, color: '#854d0e' }}>Rating</div><div style={{ fontSize: 20, fontWeight: 900 }}>4.8 ★</div></div>
+              <div className="tn-card" style={{ flex: 1, background: '#111827', color: '#fff' }}><div style={{ fontSize: 11, color: '#d1d5db' }}>Total Trips</div><div style={{ fontSize: 20, fontWeight: 900 }}>{completedCount}</div></div>
+              <div className="tn-card" style={{ flex: 1, background: '#111827', color: '#facc15' }}><div style={{ fontSize: 11, color: '#d1d5db' }}>Total Spent</div><div style={{ fontSize: 20, fontWeight: 900 }}>₹{totalSpent}</div></div>
             </div>
             {(navTab === 'bookings'
               ? history.filter((t) => ['requested', 'accepted', 'arrived', 'started'].includes(t.status) || t.trip_type === 'scheduled')
-              : history.filter((t) => ['completed', 'cancelled'].includes(t.status))
+              : history.filter((t) => {
+                  if (historyFilter === 'completed') return t.status === 'completed';
+                  if (historyFilter === 'cancelled') return t.status === 'cancelled';
+                  return ['completed', 'cancelled'].includes(t.status);
+                })
             ).length === 0 ? (
               <div className="tn-card" style={{ textAlign: 'center', color: '#6b7280' }}>
                 {navTab === 'bookings' ? 'No upcoming bookings.' : 'No trip history yet.'}
@@ -2374,7 +2404,11 @@ export default function App() {
             ) : (
               (navTab === 'bookings'
                 ? history.filter((t) => ['requested', 'accepted', 'arrived', 'started'].includes(t.status) || t.trip_type === 'scheduled')
-                : history.filter((t) => ['completed', 'cancelled'].includes(t.status))
+                : history.filter((t) => {
+                    if (historyFilter === 'completed') return t.status === 'completed';
+                    if (historyFilter === 'cancelled') return t.status === 'cancelled';
+                    return ['completed', 'cancelled'].includes(t.status);
+                  })
               ).map((t) => (
                 <div key={t.id} className="tn-card" style={{ display: 'grid', gap: 8 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -2397,20 +2431,23 @@ export default function App() {
         ) : navTab === 'profile' ? (
           /* CUSTOMER PROFILE PAGE */
           <div style={{ display: 'grid', gap: 12 }}>
-            <div className="tn-card" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <div style={{ width: 60, height: 60, borderRadius: '50%', background: '#fef08a', overflow: 'hidden', display: 'grid', placeItems: 'center', fontWeight: 900, fontSize: 22, flexShrink: 0 }}>
+            <div className="tn-card" style={{ display: 'grid', justifyItems: 'center', gap: 8, textAlign: 'center', background: 'linear-gradient(180deg,#fff7cc,#ffffff)' }}>
+              <div style={{ width: 84, height: 84, borderRadius: '50%', background: '#fef08a', overflow: 'hidden', display: 'grid', placeItems: 'center', fontWeight: 900, fontSize: 28, border: '3px solid #facc15' }}>
                 {user?.avatar_url ? (
                   <img src={user.avatar_url} alt="Profile" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                 ) : (
                   (user?.name || name || 'U')[0].toUpperCase()
                 )}
               </div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 900, fontSize: 18 }}>{user?.name || name || 'Rider'}</div>
-                <div style={{ fontSize: 12, color: '#6b7280' }}>
-                  {user?.username ? `@${user.username} • ` : ''}+91 {user?.phone || phone}
+              <div>
+                <div style={{ fontWeight: 900, fontSize: 22 }}>{user?.name || name || 'Rider'}</div>
+                <div style={{ fontSize: 13, color: '#6b7280' }}>
+                  +91 {user?.phone || phone}
                 </div>
-                <label style={{ display: 'inline-block', marginTop: 4, fontSize: 11, fontWeight: 700, color: '#b45309', cursor: 'pointer', textDecoration: 'underline' }}>
+                <div style={{ marginTop: 6, display: 'inline-flex', background: '#111827', color: '#fff', borderRadius: 999, padding: '4px 10px', fontSize: 12, fontWeight: 800 }}>
+                  ★ 4.8 · {completedCount} {completedCount === 1 ? 'ride' : 'rides'}
+                </div>
+                <label style={{ display: 'block', marginTop: 8, fontSize: 12, fontWeight: 700, color: '#b45309', cursor: 'pointer' }}>
                   Change Photo
                   <input
                     type="file"
@@ -2434,6 +2471,10 @@ export default function App() {
                   />
                 </label>
               </div>
+            </div>
+            <div className="tn-role-toggle">
+              <button type="button" className="active">{s.iamCustomer}</button>
+              <button type="button" onClick={() => { window.location.href = `${window.location.origin}/driver`; }}>{s.iamDriver}</button>
             </div>
 
             <div className="tn-card" style={{ display: 'grid', gap: 10 }}>
@@ -2599,6 +2640,131 @@ export default function App() {
               <button onClick={handleLogout} className="tn-btn-outline" style={{ color: '#dc2626', borderColor: '#fecaca' }}>
                 <LogOut size={16} /> Logout
               </button>
+            </div>
+          </div>
+        ) : navTab === 'settings' ? (
+          <div style={{ display: 'grid', gap: 12 }}>
+            <div className="tn-settings-label">ACCOUNT</div>
+            <div className="tn-settings-group">
+              <button type="button" className="tn-settings-row" onClick={() => setNavTab('profile')}>
+                <User size={18} />
+                <div><b>Edit Profile</b><span>Manage your personal details</span></div>
+              </button>
+              <button type="button" className="tn-settings-row" onClick={() => setNavTab('profile')}>
+                <MapPin size={18} />
+                <div><b>Saved Addresses</b><span>Home, Work & others</span></div>
+              </button>
+              <button type="button" className="tn-settings-row" onClick={() => setNavTab('bookings')}>
+                <FileText size={18} />
+                <div><b>My Bookings</b><span>Upcoming and active rides</span></div>
+              </button>
+            </div>
+            <div className="tn-settings-label">WALLET AND OFFERS</div>
+            <div className="tn-settings-group">
+              <button type="button" className="tn-settings-row" onClick={() => setNavTab('history')}>
+                <Tag size={18} />
+                <div><b>My Trips and spend</b><span>{completedCount} completed rides • ₹{totalSpent}</span></div>
+              </button>
+              <button type="button" className="tn-settings-row" onClick={() => setNavTab('home')}>
+                <Star size={18} />
+                <div><b>Coupons and Offers</b><span>Apply a coupon on fare review</span></div>
+              </button>
+            </div>
+            <div className="tn-settings-label">PREFERENCES</div>
+            <div className="tn-settings-group">
+              <button type="button" className="tn-settings-row" onClick={() => setShowNotifications(true)}>
+                <Bell size={18} />
+                <div><b>Notifications</b><span>Trip updates and offers</span></div>
+              </button>
+              <button type="button" className="tn-settings-row" onClick={() => switchLang(lang === 'ta' ? 'en' : 'ta')}>
+                <Settings size={18} />
+                <div><b>Language</b><span>{lang === 'ta' ? 'தமிழ்' : 'English'}</span></div>
+              </button>
+              <button type="button" className="tn-settings-row" onClick={useMyLocation}>
+                <MapPin size={18} />
+                <div><b>Location Permission</b><span>Use current pickup location</span></div>
+              </button>
+            </div>
+            <div className="tn-settings-label">SUPPORT</div>
+            <div className="tn-settings-group">
+              <button type="button" className="tn-settings-row" onClick={() => setNavTab('profile')}>
+                <Phone size={18} />
+                <div><b>Emergency Contact</b><span>{emergencyContact || 'Add emergency contact'}</span></div>
+              </button>
+              <button type="button" className="tn-settings-row" onClick={() => setNavTab('support')}>
+                <Headphones size={18} />
+                <div><b>Help, Support & FAQ</b><span>FAQs, contact and feedback</span></div>
+              </button>
+              <button
+                type="button"
+                className="tn-settings-row"
+                onClick={async () => {
+                  const url = window.location.origin;
+                  try {
+                    if (navigator.share) await navigator.share({ title: 'TN Ride', url });
+                    else {
+                      await navigator.clipboard.writeText(url);
+                      setNotice('TN Ride link copied');
+                    }
+                  } catch {
+                    setNotice(url);
+                  }
+                }}
+              >
+                <Share2 size={18} />
+                <div><b>Share App</b><span>Invite friends to TN RIDE</span></div>
+              </button>
+            </div>
+            <div className="tn-settings-label">SAFETY AND PRIVACY</div>
+            <div className="tn-settings-group">
+              <a href="tel:112" className="tn-settings-row" style={{ textDecoration: 'none', color: 'inherit' }}>
+                <ShieldAlert size={18} color="#dc2626" />
+                <div><b>SOS Emergency Button</b><span>Call 112 for urgent help</span></div>
+              </a>
+            </div>
+            <button type="button" className="tn-btn-outline" style={{ color: '#dc2626', borderColor: '#fecaca' }} onClick={handleLogout}>
+              <LogOut size={16} /> Logout
+            </button>
+            <div style={{ textAlign: 'center', fontSize: 12, color: '#6b7280' }}>TN RIDE • Drive Safe, Travel Happy</div>
+          </div>
+        ) : navTab === 'tour' ? (
+          <div style={{ display: 'grid', gap: 12 }}>
+            <div style={{ background: '#111827', color: '#fff', borderRadius: 18, padding: 16 }}>
+              <div style={{ fontWeight: 900, fontSize: 22 }}>{s.allDistricts}</div>
+              <div style={{ color: '#facc15', fontWeight: 800, marginTop: 4 }}>ஒரு நாள் சுற்றுலா</div>
+            </div>
+            <input className="tn-input" value={tourQuery} onChange={(e) => setTourQuery(e.target.value)} placeholder={s.searchDistrict} />
+            <div className="tn-card" style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: 13 }}>
+              <span>All Districts</span>
+              <span>38 / 38 Districts Available</span>
+            </div>
+            <div className="tn-tour-grid">
+              {TN_DISTRICTS.filter((d) => {
+                const q = tourQuery.trim().toLowerCase();
+                if (!q) return true;
+                return d.name.toLowerCase().includes(q) || d.nameTa.includes(tourQuery.trim()) || d.tagline.toLowerCase().includes(q);
+              }).map((district) => (
+                <div key={district.id} className="tn-tour-card">
+                  <div className="thumb">{district.name.slice(0, 2).toUpperCase()}</div>
+                  <div style={{ padding: 10, display: 'grid', gap: 6 }}>
+                    <div style={{ fontWeight: 900 }}>{lang === 'ta' ? district.nameTa : district.name}</div>
+                    <div style={{ fontSize: 11, color: '#6b7280' }}>{district.tagline}</div>
+                    <button
+                      type="button"
+                      className="tn-btn-gold"
+                      style={{ padding: '8px 10px', fontSize: 12 }}
+                      onClick={() => {
+                        setTripType('outstation');
+                        setDrop({ lat: district.lat, lng: district.lng, address: district.name });
+                        setNavTab('home');
+                        setNotice(`1 Day Tour selected: ${district.name}`);
+                      }}
+                    >
+                      {s.oneDayTour}
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         ) : navTab === 'support' ? (
@@ -2798,23 +2964,28 @@ export default function App() {
         </div>
       )}
 
-      {/* Bottom Navigation (Page 6) */}
+      {/* Bottom Navigation */}
       <nav className="tn-bottom-nav">
         {[
-          { id: 'home', label: s.navHome, icon: Home },
-          { id: 'bookings', label: 'Bookings', icon: FileText },
-          { id: 'trips', label: 'Ride', icon: Car },
           { id: 'history', label: s.navHistory, icon: History },
+          { id: 'settings', label: s.navSettings, icon: Settings },
+          { id: 'home', label: s.navHome, icon: Home },
+          { id: 'tour', label: s.navTour, icon: MapIcon },
           { id: 'profile', label: s.navProfile, icon: User },
         ].map((item) => {
           const Icon = item.icon;
+          const isHome = item.id === 'home';
           return (
             <button
               key={item.id}
               onClick={() => setNavTab(item.id)}
-              className={`tn-nav-item ${navTab === item.id ? 'active' : ''}`}
+              className={`tn-nav-item ${navTab === item.id ? 'active' : ''} ${isHome ? 'home-fab' : ''}`}
             >
-              <Icon size={18} />
+              {isHome ? (
+                <span className="tn-nav-home"><Icon size={22} /></span>
+              ) : (
+                <Icon size={18} />
+              )}
               {item.label}
             </button>
           );
