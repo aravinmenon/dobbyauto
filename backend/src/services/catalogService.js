@@ -15,7 +15,33 @@ function demo() {
   state.vehicles = state.vehicles || [];
   state.banners = state.banners || [];
   state.support_tickets = state.support_tickets || state.complaints || [];
+  state.app_config = state.app_config || {
+    themeMode: 'normal',
+    androidTemplate: 'tn_ride_gold',
+    requireScreenApproval: true,
+    approvedScreens: ['home', 'booking', 'tracking', 'profile'],
+  };
   return state;
+}
+
+function getAppConfig() {
+  return demo().app_config;
+}
+
+function updateAppConfig(patch = {}) {
+  const curr = getAppConfig();
+  const next = {
+    ...curr,
+    ...(patch.themeMode ? { themeMode: patch.themeMode } : {}),
+    ...(patch.androidTemplate ? { androidTemplate: patch.androidTemplate } : {}),
+    ...(typeof patch.requireScreenApproval === 'boolean'
+      ? { requireScreenApproval: patch.requireScreenApproval }
+      : {}),
+    ...(Array.isArray(patch.approvedScreens) ? { approvedScreens: patch.approvedScreens } : {}),
+    updatedAt: new Date().toISOString(),
+  };
+  demo().app_config = next;
+  return next;
 }
 
 function mapCity(row) {
@@ -607,4 +633,6 @@ module.exports = {
   deleteFavourite,
   listVehicleCategories,
   listVehicles,
+  getAppConfig,
+  updateAppConfig,
 };

@@ -420,8 +420,16 @@ router.post('/password-login', passwordLoginLimiter, async (req, res, next) => {
       return res.status(400).json({ error: 'Username and password are required' });
     }
     const { username, password, role } = parsed.data;
-    const { rows } = await db.query('SELECT * FROM users WHERE LOWER(username) = LOWER($1)', [username]);
-    const user = rows[0];
+    const phoneLogin = normalizePhone(username);
+    let user = null;
+    if (phoneLogin.length === 10) {
+      const byPhone = await db.query('SELECT * FROM users WHERE phone = $1', [phoneLogin]);
+      user = byPhone.rows[0] || null;
+    }
+    if (!user) {
+      const byName = await db.query('SELECT * FROM users WHERE LOWER(username) = LOWER($1)', [username]);
+      user = byName.rows[0] || null;
+    }
     if (!user || !user.password_hash || user.role !== role) {
       return res.status(401).json({ error: 'Invalid username or password' });
     }
@@ -658,10 +666,11 @@ router.post('/admin-login', async (req, res, next) => {
       return res.status(400).json({ error: 'Invalid credentials' });
     }
 
+    const adminPhone = normalizePhone(parsed.data.phone);
     const { rows } = await db.query(
       `SELECT id, name, phone, password_hash, role, language, is_active
        FROM users WHERE phone = $1 AND role = 'admin'`,
-      [parsed.data.phone]
+      [adminPhone]
     );
     const admin = rows[0];
     if (!admin || !admin.password_hash) {

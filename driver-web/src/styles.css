@@ -182,3 +182,28 @@ html, body, #root {
 .drv-settings-row:last-child { border-bottom: none; }
 .drv-settings-row b { display: block; font-size: 13px; }
 .drv-settings-row span { display: block; font-size: 11px; color: #6b7280; }
+
+body.tn-dark {
+  background: #0b1120;
+  color: #f8fafc;
+}
+body.tn-dark .shell {
+  background: #0f172a;
+  color: #f8fafc;
+}
+body.tn-dark .card,
+body.tn-dark .bottom-nav {
+  background: #1e293b;
+  border-color: #334155;
+  color: #f8fafc;
+}
+body.tn-dark .input {
+  background: #0f172a;
+  border-color: #475569;
+  color: #f8fafc;
+}
+body.tn-dark .outline {
+  background: #1e293b;
+  border-color: #475569;
+  color: #f8fafc;
+}

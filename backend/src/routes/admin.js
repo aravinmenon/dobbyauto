@@ -733,8 +733,30 @@ router.get('/settings', (_req, res) => {
       demoMode: env.demoMode,
       maps: env.googleMapsApiKey ? 'google' : 'osm',
       social: publicSocialLinks(),
+      appConfig: catalogService.getAppConfig(),
     },
   });
+});
+
+router.patch('/settings/app-config', async (req, res) => {
+  const parsed = z
+    .object({
+      themeMode: z.enum(['normal', 'dark']).optional(),
+      androidTemplate: z.enum(['tn_ride_gold', 'tn_ride_dark', 'classic_cab']).optional(),
+      requireScreenApproval: z.boolean().optional(),
+      approvedScreens: z.array(z.string().min(1).max(40)).max(20).optional(),
+    })
+    .safeParse(req.body || {});
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Invalid app template configuration' });
+  }
+  const appConfig = catalogService.updateAppConfig(parsed.data);
+  await logAdminAction(
+    req.user.id,
+    'UPDATE_APP_CONFIG',
+    `template=${appConfig.androidTemplate}, theme=${appConfig.themeMode}, approval=${appConfig.requireScreenApproval}`
+  );
+  return res.json({ appConfig });
 });
 
 // Audit logs & Detailed Reports

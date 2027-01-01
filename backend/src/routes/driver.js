@@ -159,7 +159,15 @@ router.get('/trips/open', async (req, res, next) => {
     const drvRes = await db.query('SELECT * FROM drivers WHERE user_id = $1', [req.user.id]);
     const drv = drvRes.rows[0];
     if (!drv) return res.status(404).json({ error: 'Complete driver profile first' });
-    if (drv.approval_status !== 'approved') {
+    if (drv.approval_status !== 'approved' || !drv.is_online) {
+      return res.json({ trips: [] });
+    }
+
+    const activeRes = await db.query(
+      "SELECT id FROM trips WHERE driver_id = $1 AND status IN ('accepted', 'arrived', 'started') LIMIT 1",
+      [req.user.id]
+    );
+    if (activeRes.rows[0]) {
       return res.json({ trips: [] });
     }
 
@@ -220,8 +228,26 @@ router.post('/trips/:id/accept', async (req, res, next) => {
   try {
     const tripId = req.params.id;
     const drvRes = await db.query('SELECT * FROM drivers WHERE user_id = $1', [req.user.id]);
-    if (!drvRes.rows[0] || drvRes.rows[0].approval_status !== 'approved') {
+    const drv = drvRes.rows[0];
+    if (!drv || drv.approval_status !== 'approved') {
       return res.status(403).json({ error: 'Only admin-approved drivers can accept rides' });
+    }
+
+    const activeRes = await db.query(
+      "SELECT id FROM trips WHERE driver_id = $1 AND status IN ('accepted', 'arrived', 'started') LIMIT 1",
+      [req.user.id]
+    );
+    if (activeRes.rows[0]) {
+      return res.status(409).json({ error: 'Finish your active trip before accepting another booking' });
+    }
+
+    const tripCheck = await db.query('SELECT * FROM trips WHERE id = $1', [tripId]);
+    const targetTrip = tripCheck.rows[0];
+    if (!targetTrip) return res.status(404).json({ error: 'Trip not found' });
+    if (targetTrip.vehicle_type !== drv.vehicle_type) {
+      return res.status(403).json({
+        error: `This booking is for ${targetTrip.vehicle_type.toUpperCase()}, not your ${drv.vehicle_type.toUpperCase()}`,
+      });
     }
     const locked = await redisSvc.acquireTripLock(tripId, req.user.id, 15);
     if (!locked) {

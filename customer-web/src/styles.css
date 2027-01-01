@@ -542,3 +542,42 @@ html, body, #root {
   border: 2px solid #f59e0b;
   animation: pulseRing 1.5s infinite ease-out;
 }
+body.tn-dark {
+  background: #0b1120;
+  color: #f8fafc;
+}
+body.tn-dark .tn-shell {
+  background: linear-gradient(180deg, #0f172a 0%, #111827 55%, #0b1120 100%);
+  color: #f8fafc;
+}
+body.tn-dark .tn-card,
+body.tn-dark .tn-auth-box,
+body.tn-dark .tn-bottom-nav,
+body.tn-dark .tn-suggest,
+body.tn-dark .tn-veh-card {
+  background: #1e293b;
+  border-color: #334155;
+  color: #f8fafc;
+}
+body.tn-dark .tn-veh-card.active {
+  background: #334155;
+  border-color: #facc15;
+}
+body.tn-dark .tn-input,
+body.tn-dark .tn-otp-box {
+  background: #0f172a;
+  border-color: #475569;
+  color: #f8fafc;
+}
+body.tn-dark .tn-btn-outline {
+  background: #1e293b;
+  border-color: #475569;
+  color: #f8fafc;
+}
+body.tn-dark .tn-nav-item {
+  color: #94a3b8;
+}
+body.tn-dark .tn-nav-item.active {
+  background: #334155;
+  color: #facc15;
+}

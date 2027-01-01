@@ -82,10 +82,20 @@ app.get('/api/v1/landmarks', (_req, res) => {
 app.get('/api/v1/public/home-data', async (_req, res, next) => {
   try {
     const data = await catalogService.getHomeData();
-    res.json({ ...data, landmarks: LANDMARKS, social: publicSocialLinks(), ads: publicBusinessAds().ads });
+    res.json({
+      ...data,
+      landmarks: LANDMARKS,
+      social: publicSocialLinks(),
+      ads: publicBusinessAds().ads,
+      appConfig: catalogService.getAppConfig(),
+    });
   } catch (err) {
     next(err);
   }
+});
+
+app.get('/api/v1/public/app-config', (_req, res) => {
+  res.json({ appConfig: catalogService.getAppConfig() });
 });
 
 app.get('/api/v1/public/social', (_req, res) => {

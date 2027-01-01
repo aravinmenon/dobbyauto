@@ -62,6 +62,25 @@ export default function App() {
   const [banners, setBanners] = useState([]);
   const [destinations, setDestinations] = useState([]);
   const [settings, setSettings] = useState(null);
+  const [themeMode, setThemeMode] = useState(() => localStorage.getItem('dobby_admin_theme') || 'normal');
+  const [appConfigForm, setAppConfigForm] = useState({
+    themeMode: 'normal',
+    androidTemplate: 'tn_ride_gold',
+    requireScreenApproval: true,
+    approvedScreens: ['home', 'booking', 'tracking', 'profile'],
+  });
+
+  useEffect(() => {
+    document.body.classList.toggle('tn-dark', themeMode === 'dark');
+  }, [themeMode]);
+
+  function toggleThemeMode() {
+    setThemeMode((prev) => {
+      const next = prev === 'dark' ? 'normal' : 'dark';
+      localStorage.setItem('dobby_admin_theme', next);
+      return next;
+    });
+  }
   const [resetOtp, setResetOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [showReset, setShowReset] = useState(false);
@@ -126,6 +145,7 @@ export default function App() {
       setBanners(bnrRes.banners || []);
       setDestinations(destRes.destinations || []);
       setSettings(setRes?.settings || null);
+      if (setRes?.settings?.appConfig) setAppConfigForm(setRes.settings.appConfig);
     } catch (err) {
       if (err.message.toLowerCase().includes('token') || err.message.toLowerCase().includes('unauthorized')) {
         localStorage.removeItem('dobby_admin_token');
@@ -255,7 +275,7 @@ export default function App() {
           <div style={{ display: 'grid', gap: 12 }}>
             <label style={{ display: 'grid', gap: 4, fontSize: 13, fontWeight: 600 }}>
               Admin Phone
-              <input value={phone} onChange={(e) => setPhone(e.target.value)} required />
+              <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit mobile" required />
             </label>
             <label style={{ display: 'grid', gap: 4, fontSize: 13, fontWeight: 600 }}>
               Password
@@ -369,6 +389,9 @@ export default function App() {
 
         <div style={{ marginTop: 'auto', paddingTop: 16, borderTop: '1px solid #1e293b', display: 'grid', gap: 8 }}>
           {adminUser && <div style={{ fontSize: 12, color: '#94a3b8' }}>Signed in as {adminUser.name}</div>}
+          <button onClick={toggleThemeMode} className="btn btn-outline" style={{ background: '#1e293b', color: '#facc15', borderColor: '#334155' }}>
+            {themeMode === 'dark' ? '☀ Normal Mode' : '🌙 Dark Mode'}
+          </button>
           <button onClick={logout} className="btn btn-outline" style={{ background: '#1e293b', color: '#fff', borderColor: '#334155' }}>
             <LogOut size={15} /> Logout
           </button>
@@ -1025,7 +1048,84 @@ export default function App() {
         )}
 
         {tab === 'settings' && (
-          <div className="card" style={{ display: 'grid', gap: 8 }}>
+          <div style={{ display: 'grid', gap: 16 }}>
+            <div className="card" style={{ display: 'grid', gap: 12 }}>
+              <h3 style={{ margin: 0 }}>Android App Template & Screen Approval</h3>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+                <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 700 }}>
+                  Android App Template
+                  <select
+                    value={appConfigForm.androidTemplate}
+                    onChange={(e) => setAppConfigForm((p) => ({ ...p, androidTemplate: e.target.value }))}
+                  >
+                    <option value="tn_ride_gold">TN Ride Gold</option>
+                    <option value="tn_ride_dark">TN Ride Dark</option>
+                    <option value="classic_cab">Classic Cab</option>
+                  </select>
+                </label>
+                <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 700 }}>
+                  Default Theme Mode
+                  <select
+                    value={appConfigForm.themeMode}
+                    onChange={(e) => setAppConfigForm((p) => ({ ...p, themeMode: e.target.value }))}
+                  >
+                    <option value="normal">Normal (Light)</option>
+                    <option value="dark">Dark Mode</option>
+                  </select>
+                </label>
+              </div>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700 }}>
+                <input
+                  type="checkbox"
+                  checked={Boolean(appConfigForm.requireScreenApproval)}
+                  onChange={(e) => setAppConfigForm((p) => ({ ...p, requireScreenApproval: e.target.checked }))}
+                />
+                Require Admin Screen Approval to Show Tabs in App
+              </label>
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6 }}>Approved Screens to Show:</div>
+                <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                  {['home', 'booking', 'tracking', 'history', 'profile'].map((scr) => {
+                    const checked = (appConfigForm.approvedScreens || []).includes(scr);
+                    return (
+                      <label key={scr} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 13, textTransform: 'capitalize' }}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            const curr = appConfigForm.approvedScreens || [];
+                            const next = e.target.checked
+                              ? Array.from(new Set([...curr, scr]))
+                              : curr.filter((x) => x !== scr);
+                            setAppConfigForm((p) => ({ ...p, approvedScreens: next }));
+                          }}
+                        />
+                        {scr}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+              <div>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={async () => {
+                    const r = await apiRequest('/admin/settings/app-config', {
+                      method: 'PATCH',
+                      token,
+                      body: appConfigForm,
+                    });
+                    if (r.appConfig) setAppConfigForm(r.appConfig);
+                    showToast('Android app template & screen approval saved');
+                  }}
+                >
+                  Save App Template & Approval Settings
+                </button>
+              </div>
+            </div>
+
+            <div className="card" style={{ display: 'grid', gap: 8 }}>
             <h3 style={{ marginTop: 0 }}>Platform settings</h3>
             <div>Platform: {settings?.platform || 'TN RIDE'}</div>
             <div>Currency: {settings?.currency || 'INR'}</div>
@@ -1041,6 +1141,7 @@ export default function App() {
             <div>WhatsApp Cloud: {settings?.social?.whatsappCloudReady ? 'Token saved' : 'Create token in Meta API Setup'}</div>
             <a href={setupSocialUrl()} target="_blank" rel="noreferrer">How to create Facebook, Instagram, and YouTube</a>
             <a href={adsWatchUrl()} target="_blank" rel="noreferrer">Watch free TN Ride business ads</a>
+            </div>
           </div>
         )}
       </main>

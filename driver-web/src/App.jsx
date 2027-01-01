@@ -103,6 +103,24 @@ export default function App() {
   const [needsCredentials, setNeedsCredentials] = useState(false);
   const [forgotOtp, setForgotOtp] = useState('');
   const [forgotNewPassword, setForgotNewPassword] = useState('');
+  const [themeMode, setThemeMode] = useState(() => localStorage.getItem('dobby_drv_theme') || 'normal');
+  const activeTripRef = useRef(null);
+
+  useEffect(() => {
+    activeTripRef.current = activeTrip;
+  }, [activeTrip]);
+
+  useEffect(() => {
+    document.body.classList.toggle('tn-dark', themeMode === 'dark');
+  }, [themeMode]);
+
+  function toggleThemeMode() {
+    setThemeMode((prev) => {
+      const next = prev === 'dark' ? 'normal' : 'dark';
+      localStorage.setItem('dobby_drv_theme', next);
+      return next;
+    });
+  }
   const audioCtxRef = useRef(null);
   const alertLoopRef = useRef(null);
 
@@ -219,6 +237,7 @@ export default function App() {
       }
     });
     socket.on('trip:new_request', (payload) => {
+      if (activeTripRef.current) return;
       setIncoming({
         id: payload.tripId,
         pickup_address: payload.pickupAddress,
@@ -788,13 +807,22 @@ export default function App() {
       <div className="main-scroll">
         {/* Top Bar */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <img src="tn-ride-logo.png" alt="TN RIDE" style={{ width: 96, height: 'auto', objectFit: 'contain', background: '#fff' }} />
-          <div style={{ textAlign: 'right' }}>
-            <div style={{ fontWeight: 900, fontSize: 22 }}>
-              {tab === 'settings' ? 'Settings' : tab === 'profile' ? 'Profile' : tab === 'history' ? 'My History' : tab === 'tour' ? 'One Day Tour' : (user?.name || 'Driver')}
-            </div>
-            <div style={{ fontSize: 11, color: '#6b7280', fontWeight: 700 }}>
-              {tab === 'settings' ? 'v3.0' : tab === 'history' ? 'Track your past trips' : `${driver?.vehicle_number || 'Setup vehicle'}`}
+          <img src="tn-ride-logo.png" alt="TN RIDE" style={{ width: 96, height: 'auto', objectFit: 'contain', background: '#fff', borderRadius: 8, padding: 2 }} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <button
+              type="button"
+              onClick={toggleThemeMode}
+              style={{ border: '1px solid #d1d5db', borderRadius: 999, padding: '5px 10px', fontSize: 11, fontWeight: 800, cursor: 'pointer', background: themeMode === 'dark' ? '#1e293b' : '#fff', color: themeMode === 'dark' ? '#facc15' : '#111827' }}
+            >
+              {themeMode === 'dark' ? '☀ Normal' : '🌙 Dark'}
+            </button>
+            <div style={{ textAlign: 'right' }}>
+              <div style={{ fontWeight: 900, fontSize: 22 }}>
+                {tab === 'settings' ? 'Settings' : tab === 'profile' ? 'Profile' : tab === 'history' ? 'My History' : tab === 'tour' ? 'One Day Tour' : (user?.name || 'Driver')}
+              </div>
+              <div style={{ fontSize: 11, color: '#6b7280', fontWeight: 700 }}>
+                {tab === 'settings' ? 'v3.0' : tab === 'history' ? 'Track your past trips' : `${driver?.vehicle_number || 'Setup vehicle'}`}
+              </div>
             </div>
           </div>
         </div>
@@ -1303,7 +1331,7 @@ export default function App() {
                   <option value="sedan">Sedan</option>
                   <option value="suv">SUV</option>
                   <option value="van">Van</option>
-                  <option value="tempo">Tempo Traveller</option>
+                  <option value="tempo">Tempo / Bus</option>
                 </select>
               </label>
               <input className="input" value={vehicleNumber} onChange={(e) => setVehicleNumber(e.target.value)} placeholder="Vehicle Number (e.g. TN-24-AB-1042)" />

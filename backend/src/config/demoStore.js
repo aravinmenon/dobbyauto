@@ -12,9 +12,13 @@ function createInitialState() {
   const drv3Id = '33333333-3333-4333-8333-333333333333';
   const fareId = '44444444-4444-4444-8444-444444444441';
 
-  const adminHash = bcrypt.hashSync('admin1234', 10);
+  const allowLocalTestLogin = process.env.NODE_ENV === 'development';
+  const adminHash = bcrypt.hashSync(allowLocalTestLogin ? '1234' : 'admin1234', 10);
+  const testHash = allowLocalTestLogin ? bcrypt.hashSync('1234', 10) : null;
+  const testAdminId = '11111111-1111-4111-8111-111111111112';
+  const testDriverId = '33333333-3333-4333-8333-333333333334';
 
-  return {
+  const initial = {
     users: [
       {
         id: adminId,
@@ -22,6 +26,7 @@ function createInitialState() {
         phone: '9000000001',
         email: 'admin@dobbyauto.in',
         password_hash: adminHash,
+        username: allowLocalTestLogin ? '9000000001' : null,
         role: 'admin',
         language: 'en',
         emergency_contact: null,
@@ -41,7 +46,8 @@ function createInitialState() {
         name: 'Aravindhan',
         phone: '9876543210',
         email: 'aravindhan@example.com',
-        password_hash: null,
+        password_hash: testHash,
+        username: allowLocalTestLogin ? '9876543210' : null,
         role: 'customer',
         language: 'ta',
         emergency_contact: '9876500000',
@@ -61,7 +67,8 @@ function createInitialState() {
         name: 'Senthil Kumar',
         phone: '9111111111',
         email: null,
-        password_hash: null,
+        password_hash: testHash,
+        username: allowLocalTestLogin ? '9111111111' : null,
         role: 'driver',
         language: 'ta',
         emergency_contact: null,
@@ -388,6 +395,74 @@ function createInitialState() {
     rejected_trips: [],
     trip_messages: [],
   };
+
+  if (allowLocalTestLogin) {
+    initial.users.push(
+      {
+        id: testAdminId,
+        name: 'TN Ride Test Admin',
+        phone: '9876543212',
+        email: 'admin.test@dobbyauto.in',
+        password_hash: testHash,
+        username: '9876543212',
+        role: 'admin',
+        language: 'en',
+        emergency_contact: null,
+        fcm_token: null,
+        is_active: true,
+        profile_completed: true,
+        home_address: null,
+        home_lat: null,
+        home_lng: null,
+        work_address: null,
+        work_lat: null,
+        work_lng: null,
+        created_at: nowIso(),
+      },
+      {
+        id: testDriverId,
+        name: 'TN Ride Test Driver',
+        phone: '9876543211',
+        email: null,
+        password_hash: testHash,
+        username: '9876543211',
+        role: 'driver',
+        language: 'ta',
+        emergency_contact: null,
+        fcm_token: null,
+        is_active: true,
+        profile_completed: true,
+        home_address: null,
+        home_lat: null,
+        home_lng: null,
+        work_address: null,
+        work_lat: null,
+        work_lng: null,
+        created_at: nowIso(),
+      }
+    );
+    initial.drivers.push({
+      user_id: testDriverId,
+      vehicle_type: 'auto',
+      vehicle_model: 'Bajaj RE Compact',
+      seating_capacity: 3,
+      vehicle_number: 'TN-24-TS-4321',
+      license_number: 'TN2420200098765',
+      gov_id_number: 'XXXX-XXXX-4321',
+      bank_account: '309100043210',
+      ifsc_code: 'SBIN0001234',
+      approval_status: 'approved',
+      is_online: true,
+      upi_id: 'test.driver@okaxis',
+      commission_balance: '0.00',
+      wallet_balance: '500.00',
+      rating_avg: '5.00',
+      total_trips: 0,
+      created_at: nowIso(),
+    });
+  }
+
+  return initial;
 }
 
 let state = createInitialState();
@@ -764,6 +839,13 @@ async function demoQuery(text, params = []) {
   }
 
   // TRIPS
+  if (sql.includes("WHERE driver_id = $1 AND status IN ('accepted', 'arrived', 'started')")) {
+    return {
+      rows: state.trips.filter(
+        (t) => t.driver_id === params[0] && ['accepted', 'arrived', 'started'].includes(t.status)
+      ),
+    };
+  }
   if (sql.includes("WHERE customer_id = $1 AND status IN ('requested', 'accepted', 'arrived', 'started')")) {
     return {
       rows: state.trips.filter(

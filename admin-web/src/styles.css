@@ -83,3 +83,27 @@ input, select {
   border-radius: 8px;
   font-size: 13px;
 }
+body.tn-dark {
+  background: #0f172a;
+  color: #f8fafc;
+}
+body.tn-dark .card {
+  background: #1e293b;
+  border-color: #334155;
+  color: #f8fafc;
+}
+body.tn-dark .btn-outline {
+  background: #1e293b;
+  border-color: #475569;
+  color: #f8fafc;
+}
+body.tn-dark input,
+body.tn-dark select {
+  background: #0f172a;
+  border-color: #475569;
+  color: #f8fafc;
+}
+body.tn-dark th,
+body.tn-dark td {
+  border-bottom-color: #334155;
+}

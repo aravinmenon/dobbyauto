@@ -224,6 +224,7 @@ export default function App() {
 
   useEffect(() => {
     localStorage.setItem('dobby_dark', darkMode ? '1' : '0');
+    document.body.classList.toggle('tn-dark', darkMode);
     localStorage.setItem('dobby_notify', notifyOn ? '1' : '0');
     localStorage.setItem('dobby_location', locationOn ? '1' : '0');
     localStorage.setItem('dobby_liveshare', liveShareOn ? '1' : '0');
@@ -234,7 +235,12 @@ export default function App() {
       .then((res) => setLandmarks(res.landmarks || []))
       .catch(() => { });
     apiRequest('/public/home-data')
-      .then((res) => setHomeData(res))
+      .then((res) => {
+        setHomeData(res);
+        if (localStorage.getItem('dobby_dark') === null && res?.appConfig?.themeMode) {
+          setDarkMode(res.appConfig.themeMode === 'dark');
+        }
+      })
       .catch(() => { });
     apiRequest('/auth/social-config')
       .then((res) => setSocialConfig(res))
@@ -1542,20 +1548,29 @@ export default function App() {
     <div className={`tn-shell${darkMode ? ' dark' : ''}`}>
       {/* Header */}
       <header className="tn-app-header">
-        <TnRideLogo compact />
-        {navTab === 'home' ? (
-          <button type="button" className="tn-avatar-btn" onClick={() => setNavTab('profile')} title="Profile">
-            {user?.avatar_url ? <img src={user.avatar_url} alt="" /> : (user?.name || name || 'R')[0].toUpperCase()}
+        <TnRideLogo compact dark={darkMode} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <button
+            type="button"
+            onClick={() => setDarkMode((v) => !v)}
+            style={{ padding: '5px 10px', borderRadius: 999, border: '1px solid #e5e7eb', background: darkMode ? '#1e293b' : '#fff', color: darkMode ? '#facc15' : '#111827', fontWeight: 700, fontSize: 11, cursor: 'pointer' }}
+          >
+            {darkMode ? '☀ Normal' : '🌙 Dark'}
           </button>
-        ) : (
-          <div className="tn-page-heading">
-            <div className="tn-page-title">
-              {navTab === 'settings' ? s.navSettings : navTab === 'profile' ? s.navProfile : navTab === 'history' ? (s.navHistoryTitle || 'My History') : navTab === 'tour' ? s.navTour : ''}
+          {navTab === 'home' ? (
+            <button type="button" className="tn-avatar-btn" onClick={() => setNavTab('profile')} title="Profile">
+              {user?.avatar_url ? <img src={user.avatar_url} alt="" /> : (user?.name || name || 'R')[0].toUpperCase()}
+            </button>
+          ) : (
+            <div className="tn-page-heading">
+              <div className="tn-page-title">
+                {navTab === 'settings' ? s.navSettings : navTab === 'profile' ? s.navProfile : navTab === 'history' ? (s.navHistoryTitle || 'My History') : navTab === 'tour' ? s.navTour : ''}
+              </div>
+              {navTab === 'settings' && <div className="tn-page-sub">v3.0</div>}
+              {navTab === 'history' && <div className="tn-page-sub">{s.navHistorySub || 'Track your past trips'}</div>}
             </div>
-            {navTab === 'settings' && <div className="tn-page-sub">v3.0</div>}
-            {navTab === 'history' && <div className="tn-page-sub">{s.navHistorySub || 'Track your past trips'}</div>}
-          </div>
-        )}
+          )}
+        </div>
       </header>
 
       <main style={{ flex: 1, padding: '0 14px 18px', display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 520, width: '100%', margin: '0 auto' }}>
@@ -3027,12 +3042,18 @@ export default function App() {
       {/* Bottom Navigation */}
       <nav className="tn-bottom-nav">
         {[
-          { id: 'history', label: s.navHistory, icon: History },
-          { id: 'settings', label: s.navSettings, icon: Settings },
-          { id: 'home', label: s.navHome, icon: Home },
-          { id: 'tour', label: s.navTour, icon: MapIcon },
-          { id: 'profile', label: s.navProfile, icon: User },
-        ].map((item) => {
+          { id: 'history', screen: 'history', label: s.navHistory, icon: History },
+          { id: 'settings', screen: 'booking', label: s.navSettings, icon: Settings },
+          { id: 'home', screen: 'home', label: s.navHome, icon: Home },
+          { id: 'tour', screen: 'tracking', label: s.navTour, icon: MapIcon },
+          { id: 'profile', screen: 'profile', label: s.navProfile, icon: User },
+        ]
+          .filter((item) => {
+            const cfg = homeData?.appConfig;
+            if (!cfg?.requireScreenApproval || !Array.isArray(cfg.approvedScreens)) return true;
+            return cfg.approvedScreens.includes(item.screen) || item.id === 'home';
+          })
+          .map((item) => {
           const Icon = item.icon;
           const isHome = item.id === 'home';
           return (
