@@ -239,6 +239,31 @@ test('Driver only sees/accepts matching vehicle type, hides other bookings while
     }).then((r) => r.json());
     assert.equal(prefBook.notifiedDrivers.length, 1);
     assert.equal(prefBook.notifiedDrivers[0].driverId, regData.user.id);
+
+    // Common login routes Customer -> /, Driver -> /driver, Admin -> /admin
+    const commonCust = await fetch(`${baseUrl}/api/v1/auth/common-login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone: '9888888809', otp: '1234' }),
+    }).then((r) => r.json());
+    assert.equal(commonCust.role, 'customer');
+    assert.equal(commonCust.redirectPath, '/');
+
+    const commonDrv = await fetch(`${baseUrl}/api/v1/auth/common-login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone: '9777777701', otp: '1234' }),
+    }).then((r) => r.json());
+    assert.equal(commonDrv.role, 'driver');
+    assert.equal(commonDrv.redirectPath, '/driver');
+
+    const commonAdm = await fetch(`${baseUrl}/api/v1/auth/common-password-login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: '9000000001', password: 'admin1234' }),
+    }).then((r) => r.json());
+    assert.equal(commonAdm.role, 'admin');
+    assert.equal(commonAdm.redirectPath, '/admin');
   } finally {
     await redisSvc.setDriverActiveTrip('33333333-3333-4333-8333-333333333331', null);
     await new Promise((resolve) => server.close(resolve));

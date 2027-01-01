@@ -467,10 +467,20 @@ export default function App() {
     setError('');
     try {
       const otp = otpDigits.join('');
-      const res = await apiRequest('/auth/login', {
+      const res = await apiRequest('/auth/common-login', {
         method: 'POST',
-        body: { phone, role: 'customer', language: lang, otp },
+        body: { phone, language: lang, otp },
       });
+      if (res.role === 'admin') {
+        localStorage.setItem('dobby_admin_token', res.token);
+        window.location.href = '/admin';
+        return;
+      }
+      if (res.role === 'driver') {
+        localStorage.setItem('dobby_drv_token', res.token);
+        window.location.href = '/driver';
+        return;
+      }
       localStorage.setItem('dobby_cust_token', res.token);
       localStorage.setItem('dobby_last_phone', phone);
       setToken(res.token);
@@ -488,10 +498,20 @@ export default function App() {
     e.preventDefault();
     setError('');
     try {
-      const res = await apiRequest('/auth/password-login', {
+      const res = await apiRequest('/auth/common-password-login', {
         method: 'POST',
-        body: { username: loginUsername.trim(), password: loginPassword, role: 'customer' },
+        body: { username: loginUsername.trim(), password: loginPassword },
       });
+      if (res.role === 'admin') {
+        localStorage.setItem('dobby_admin_token', res.token);
+        window.location.href = '/admin';
+        return;
+      }
+      if (res.role === 'driver') {
+        localStorage.setItem('dobby_drv_token', res.token);
+        window.location.href = '/driver';
+        return;
+      }
       localStorage.setItem('dobby_cust_token', res.token);
       if (res.user?.phone) localStorage.setItem('dobby_last_phone', res.user.phone);
       setToken(res.token);
@@ -499,7 +519,7 @@ export default function App() {
       setName(res.user.name && res.user.name !== 'User' ? res.user.name : '');
       setEmail(res.user.email || '');
       setEmergencyContact(res.user.emergency_contact || '');
-      setAuthStep(res.needsProfile || res.user?.needsProfile ? 'profile' : 'done');
+      setAuthStep('done');
     } catch (err) {
       setError(err.message);
     }

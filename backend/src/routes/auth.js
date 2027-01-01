@@ -451,6 +451,102 @@ router.post('/password-login', passwordLoginLimiter, async (req, res, next) => {
   }
 });
 
+// Unified common password login for customer, driver, and admin
+router.post('/common-password-login', passwordLoginLimiter, async (req, res, next) => {
+  try {
+    const parsed = z
+      .object({
+        username: z.string().trim().min(1),
+        password: z.string().min(1),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Username/mobile and password are required' });
+    }
+    const { username, password } = parsed.data;
+    const phoneLogin = normalizePhone(username);
+    let user = null;
+    if (phoneLogin.length === 10) {
+      const byPhone = await db.query('SELECT * FROM users WHERE phone = $1', [phoneLogin]);
+      user = byPhone.rows[0] || null;
+    }
+    if (!user) {
+      const byName = await db.query('SELECT * FROM users WHERE LOWER(username) = LOWER($1)', [username]);
+      user = byName.rows[0] || null;
+    }
+    if (!user || !user.password_hash) {
+      return res.status(401).json({ error: 'Invalid username or password' });
+    }
+    if (!user.is_active) {
+      return res.status(403).json({ error: 'Account is deactivated' });
+    }
+    const ok = await bcrypt.compare(password, user.password_hash);
+    if (!ok) {
+      return res.status(401).json({ error: 'Invalid username or password' });
+    }
+    const redirectPath = user.role === 'admin' ? '/admin' : user.role === 'driver' ? '/driver' : '/';
+    return res.json({
+      token: signToken(user),
+      user: publicUser(user),
+      role: user.role,
+      redirectPath,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// Unified common OTP login for customer, driver, and admin
+router.post('/common-login', async (req, res, next) => {
+  try {
+    const parsed = z
+      .object({
+        phone: z.string().min(8).max(20),
+        otp: z.string().min(4).max(6),
+        language: z.enum(['en', 'ta']).default('en'),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Valid mobile number and 4-digit OTP are required' });
+    }
+    const normPhone = normalizePhone(parsed.data.phone);
+    if (normPhone.length !== 10) {
+      return res.status(400).json({ error: 'Enter a valid 10-digit mobile number' });
+    }
+    const saved = otpStore.get(normPhone);
+    const hasLiveOtp = Boolean(saved && saved.expiresAt > Date.now());
+    const isRealOtpMatch = hasLiveOtp && saved.otp === String(parsed.data.otp || '');
+    const isTestFallback = allowTestOtpBypass() && !hasLiveOtp && (parsed.data.otp === '1234' || parsed.data.otp === '123456');
+    if (!isRealOtpMatch && !isTestFallback) {
+      return res.status(401).json({ error: 'Invalid or expired 4-digit OTP' });
+    }
+    if (isRealOtpMatch) otpStore.delete(normPhone);
+
+    const existing = await db.query('SELECT * FROM users WHERE phone = $1', [normPhone]);
+    let user = existing.rows[0];
+    if (!user) {
+      const inserted = await db.query(
+        `INSERT INTO users (name, phone, email, role, language)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING id, name, phone, email, role, language, emergency_contact, is_active, created_at`,
+        ['User', normPhone, null, 'customer', parsed.data.language]
+      );
+      user = inserted.rows[0];
+    } else if (!user.is_active) {
+      return res.status(403).json({ error: 'Account is deactivated' });
+    }
+    const redirectPath = user.role === 'admin' ? '/admin' : user.role === 'driver' ? '/driver' : '/';
+    return res.json({
+      token: signToken(user),
+      user: publicUser(user),
+      role: user.role,
+      redirectPath,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.post('/reset-password', async (req, res, next) => {
   try {
     const schema = z.object({
