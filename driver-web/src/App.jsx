@@ -382,6 +382,39 @@ export default function App() {
     }
   }
 
+  async function registerDriver(e) {
+    e.preventDefault();
+    setError('');
+    setNote('');
+    try {
+      const res = await apiRequest('/auth/driver-register', {
+        method: 'POST',
+        body: {
+          name: name.trim(),
+          phone,
+          email: email.trim() || undefined,
+          otp,
+          vehicleType,
+          vehicleNumber: vehicleNumber.trim(),
+          licenseNumber: licenseNumber.trim(),
+          vehicleModel: vehicleModel.trim() || undefined,
+          username: setupUsername.trim() || undefined,
+          password: setupPassword || undefined,
+          language: lang,
+        },
+      });
+      localStorage.setItem('dobby_drv_token', res.token);
+      setToken(res.token);
+      setUser(res.user);
+      setDriver(res.driver);
+      setSetupPassword('');
+      setNeedsCredentials(false);
+      setNote('Registration submitted! Waiting for Admin approval.');
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
   async function saveDriverCredentials(e) {
     e.preventDefault();
     setError('');
@@ -657,20 +690,50 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => { setLoginMode('password'); setError(''); }}
-                  style={{ flex: 1, border: 'none', borderRadius: 10, padding: '8px 10px', fontWeight: 800, fontSize: 13, cursor: 'pointer', background: loginMode === 'password' ? '#FFD000' : 'transparent' }}
+                  style={{ flex: 1, border: 'none', borderRadius: 10, padding: '8px 6px', fontWeight: 800, fontSize: 12, cursor: 'pointer', background: loginMode === 'password' ? '#FFD000' : 'transparent' }}
                 >
-                  Username & Password
+                  Password
                 </button>
                 <button
                   type="button"
                   onClick={() => { setLoginMode('otp'); setError(''); }}
-                  style={{ flex: 1, border: 'none', borderRadius: 10, padding: '8px 10px', fontWeight: 800, fontSize: 13, cursor: 'pointer', background: loginMode === 'otp' ? '#FFD000' : 'transparent' }}
+                  style={{ flex: 1, border: 'none', borderRadius: 10, padding: '8px 6px', fontWeight: 800, fontSize: 12, cursor: 'pointer', background: loginMode === 'otp' ? '#FFD000' : 'transparent' }}
                 >
                   Mobile OTP
                 </button>
+                <button
+                  type="button"
+                  onClick={() => { setLoginMode('register'); setError(''); }}
+                  style={{ flex: 1, border: 'none', borderRadius: 10, padding: '8px 6px', fontWeight: 800, fontSize: 12, cursor: 'pointer', background: loginMode === 'register' ? '#FFD000' : 'transparent' }}
+                >
+                  Register Driver
+                </button>
               </div>
 
-              {loginMode === 'password' ? (
+              {loginMode === 'register' ? (
+                <form onSubmit={registerDriver} style={{ display: 'grid', gap: 8 }}>
+                  <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Driver Full Name" required />
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <input className="input" style={{ flex: 1 }} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit Mobile" required />
+                    <button type="button" className="btn outline" style={{ width: 'auto', padding: '8px 12px', fontSize: 12 }} onClick={sendOtp}>Get OTP</button>
+                  </div>
+                  <input className="input" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="4-digit OTP" inputMode="numeric" maxLength={4} required />
+                  <select className="input" value={vehicleType} onChange={(e) => setVehicleType(e.target.value)}>
+                    <option value="auto">Auto</option>
+                    <option value="mini">Mini Car</option>
+                    <option value="sedan">Sedan</option>
+                    <option value="suv">SUV</option>
+                    <option value="van">Van</option>
+                    <option value="tempo">Tempo / Bus</option>
+                  </select>
+                  <input className="input" value={vehicleNumber} onChange={(e) => setVehicleNumber(e.target.value)} placeholder="Vehicle Number (e.g. TN-24-AB-1042)" required />
+                  <input className="input" value={licenseNumber} onChange={(e) => setLicenseNumber(e.target.value)} placeholder="Driving Licence Number" required />
+                  <input className="input" value={vehicleModel} onChange={(e) => setVehicleModel(e.target.value)} placeholder="Vehicle Model (optional)" />
+                  <input className="input" value={setupUsername} onChange={(e) => setSetupUsername(e.target.value)} placeholder="Username (optional)" />
+                  <input className="input" type="password" value={setupPassword} onChange={(e) => setSetupPassword(e.target.value)} placeholder="Password (min 8 chars, optional)" minLength={8} />
+                  <button type="submit" className="btn gold">Register & Submit for Admin Approval</button>
+                </form>
+              ) : loginMode === 'password' ? (
                 <form onSubmit={passwordLogin} style={{ display: 'grid', gap: 10 }}>
                   <input className="input" value={loginUsername} onChange={(e) => setLoginUsername(e.target.value)} placeholder="Mobile number or username" required />
                   <input className="input" type="password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} placeholder="Password" required />
@@ -796,6 +859,70 @@ export default function App() {
               <input className="input" type="password" value={setupPassword} onChange={(e) => setSetupPassword(e.target.value)} placeholder="Password (min 8 chars)" required minLength={8} />
               <button type="submit" className="btn gold">Save & Continue</button>
             </form>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (driver?.approval_status !== 'approved') {
+    const statusLabel = String(driver?.approval_status || 'pending').toUpperCase();
+    return (
+      <div className="shell">
+        <div className="main-scroll" style={{ paddingTop: 24, paddingBottom: 24 }}>
+          <div className="auth-box" style={{ display: 'grid', gap: 12 }}>
+            <div style={{ textAlign: 'center' }}>
+              <img src="tn-ride-logo.png" alt="TN RIDE" style={{ width: 132, height: 'auto', objectFit: 'contain', background: '#fff', borderRadius: 8, padding: 4 }} />
+            </div>
+            {error && <div className="card" style={{ background: '#fee2e2', color: '#991b1b', fontSize: 13 }}>{error}</div>}
+            {note && <div className="card" style={{ background: '#ecfdf5', color: '#065f46', fontSize: 13 }}>{note}</div>}
+            <div className="card" style={{ display: 'grid', gap: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <h2 style={{ margin: 0, fontSize: 19, fontWeight: 900 }}>Admin Approval Required</h2>
+                <span style={{ background: statusLabel === 'REJECTED' || statusLabel === 'SUSPENDED' ? '#fee2e2' : '#fef3c7', color: statusLabel === 'REJECTED' || statusLabel === 'SUSPENDED' ? '#991b1b' : '#92400e', padding: '4px 10px', borderRadius: 999, fontSize: 11, fontWeight: 800 }}>
+                  {statusLabel}
+                </span>
+              </div>
+              <p style={{ margin: 0, fontSize: 13, color: '#4b5563' }}>
+                {driver
+                  ? 'Your driver registration is under review by TN Ride Admin. Once approved, you can go online and accept rides.'
+                  : 'Complete your driver vehicle and licence details below so Admin can approve your account.'}
+              </p>
+              {driver && (
+                <div style={{ fontSize: 12, background: '#f9fafb', padding: 10, borderRadius: 10, display: 'grid', gap: 4 }}>
+                  <div><b>Driver:</b> {user?.name || 'Driver'} ({user?.phone || ''})</div>
+                  <div><b>Vehicle:</b> {String(driver.vehicle_type || '').toUpperCase()} • {driver.vehicle_number}</div>
+                  <div><b>Licence:</b> {driver.license_number}</div>
+                </div>
+              )}
+              <button type="button" className="btn gold" onClick={() => { setNote(''); refresh(); }}>
+                Check Approval Status
+              </button>
+              <button type="button" className="btn outline" onClick={() => setProfileEditing((v) => !v)}>
+                {profileEditing ? 'Hide Vehicle Form' : driver ? 'Update Vehicle / Licence' : 'Complete Vehicle Registration'}
+              </button>
+              <button type="button" className="btn dark" onClick={logout}>
+                Sign Out
+              </button>
+            </div>
+
+            {(profileEditing || !driver) && (
+              <form onSubmit={saveProfile} className="card" style={{ display: 'grid', gap: 10 }}>
+                <div style={{ fontWeight: 800, fontSize: 14 }}>Driver Vehicle & Licence Details</div>
+                <select className="input" value={vehicleType} onChange={(e) => setVehicleType(e.target.value)}>
+                  <option value="auto">Auto</option>
+                  <option value="mini">Mini Car</option>
+                  <option value="sedan">Sedan</option>
+                  <option value="suv">SUV</option>
+                  <option value="van">Van</option>
+                  <option value="tempo">Tempo / Bus</option>
+                </select>
+                <input className="input" value={vehicleNumber} onChange={(e) => setVehicleNumber(e.target.value)} placeholder="Vehicle Number (e.g. TN-24-AB-1042)" required />
+                <input className="input" value={vehicleModel} onChange={(e) => setVehicleModel(e.target.value)} placeholder="Vehicle Model (e.g. Swift Dzire)" />
+                <input className="input" value={licenseNumber} onChange={(e) => setLicenseNumber(e.target.value)} placeholder="Driving Licence Number" required />
+                <button type="submit" className="btn gold">Save & Request Admin Approval</button>
+              </form>
+            )}
           </div>
         </div>
       </div>

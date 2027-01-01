@@ -622,6 +622,113 @@ router.post('/login', async (req, res, next) => {
   }
 });
 
+// Driver registration (always creates/updates driver with pending admin approval)
+router.post('/driver-register', async (req, res, next) => {
+  try {
+    const parsed = z
+      .object({
+        name: z.string().trim().min(2).max(80),
+        phone: z.string().min(8).max(20),
+        email: z.string().email().optional().or(z.literal('')),
+        otp: z.string().min(4).max(6),
+        vehicleType: z.enum(['auto', 'mini', 'sedan', 'suv', 'tempo', 'van']).default('auto'),
+        vehicleNumber: z.string().trim().min(5).max(30),
+        licenseNumber: z.string().trim().min(5).max(40),
+        vehicleModel: z.string().trim().max(80).optional(),
+        username: z.string().trim().min(3).max(40).regex(/^[a-zA-Z0-9_.-]+$/).optional().or(z.literal('')),
+        password: z.string().min(8).max(128).optional().or(z.literal('')),
+        language: z.enum(['en', 'ta']).default('en'),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid driver registration details', details: parsed.error.flatten() });
+    }
+
+    const d = parsed.data;
+    const normPhone = normalizePhone(d.phone);
+    if (normPhone.length !== 10) {
+      return res.status(400).json({ error: 'Enter a valid 10-digit mobile number' });
+    }
+
+    const saved = otpStore.get(normPhone);
+    const hasLiveOtp = Boolean(saved && saved.expiresAt > Date.now());
+    const isRealOtpMatch = hasLiveOtp && saved.otp === String(d.otp || '');
+    const isTestFallback = allowTestOtpBypass() && !hasLiveOtp && (d.otp === '1234' || d.otp === '123456');
+    if (!isRealOtpMatch && !isTestFallback) {
+      return res.status(401).json({ error: 'Invalid or expired 4-digit OTP' });
+    }
+    if (isRealOtpMatch) otpStore.delete(normPhone);
+
+    const existingUserRes = await db.query('SELECT * FROM users WHERE phone = $1', [normPhone]);
+    let user = existingUserRes.rows[0];
+    if (user && !user.is_active) {
+      return res.status(403).json({ error: 'Account is deactivated' });
+    }
+
+    const normUsername = d.username ? d.username.toLowerCase() : null;
+    if (normUsername) {
+      const taken = await db.query('SELECT id FROM users WHERE LOWER(username) = LOWER($1)', [normUsername]);
+      if (taken.rows[0] && (!user || taken.rows[0].id !== user.id)) {
+        return res.status(409).json({ error: 'Username is already taken' });
+      }
+    }
+
+    const passwordHash = d.password ? await bcrypt.hash(d.password, 10) : null;
+    if (!user) {
+      const inserted = await db.query(
+        `INSERT INTO users (name, phone, email, role, language)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING *`,
+        [d.name, normPhone, d.email || null, 'driver', d.language]
+      );
+      user = inserted.rows[0];
+    } else {
+      const updated = await db.query(
+        `UPDATE users SET name = $1, email = COALESCE(NULLIF($2, ''), email), role = 'driver', language = $3 WHERE id = $4 RETURNING *`,
+        [d.name, d.email || '', d.language, user.id]
+      );
+      user = updated.rows[0] || user;
+    }
+
+    if (normUsername && passwordHash) {
+      await db.query('UPDATE users SET username = $1, password_hash = $2 WHERE id = $3', [
+        normUsername,
+        passwordHash,
+        user.id,
+      ]);
+      user.username = normUsername;
+      user.password_hash = passwordHash;
+    }
+
+    const drvRes = await db.query(
+      `INSERT INTO drivers (user_id, vehicle_type, vehicle_number, license_number, upi_id)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (user_id) DO UPDATE SET
+         vehicle_type = EXCLUDED.vehicle_type,
+         vehicle_number = EXCLUDED.vehicle_number,
+         license_number = EXCLUDED.license_number
+       RETURNING *`,
+      [user.id, d.vehicleType, d.vehicleNumber.toUpperCase(), d.licenseNumber.toUpperCase(), null]
+    );
+    const driver = drvRes.rows[0];
+    if (driver) {
+      driver.approval_status = driver.approval_status || 'pending';
+      driver.is_online = false;
+      if (d.vehicleModel) driver.vehicle_model = d.vehicleModel;
+    }
+
+    const token = signToken(user);
+    return res.status(201).json({
+      token,
+      user: publicUser(user),
+      driver,
+      approvalStatus: driver?.approval_status || 'pending',
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 // One-time Admin bootstrap (only works when NO admin exists yet)
 router.post('/admin-setup', async (req, res, next) => {
   try {

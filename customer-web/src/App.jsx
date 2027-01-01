@@ -200,7 +200,6 @@ export default function App() {
       }
       if (meRes.user.email) setEmail(meRes.user.email);
       if (meRes.user.emergency_contact) setEmergencyContact(meRes.user.emergency_contact);
-      if (meRes.needsProfile || meRes.user.needsProfile) setAuthStep('profile');
       setActiveTrip(activeRes.trip);
       activeTripRef.current = activeRes.trip;
       setHistory(histRes.trips || []);
@@ -426,13 +425,7 @@ export default function App() {
       setName(res.user.name && res.user.name !== 'User' ? res.user.name : '');
       setEmail(res.user.email || '');
       setEmergencyContact(res.user.emergency_contact || '');
-      setAuthStep(
-        res.needsCredentials || res.user?.needsCredentials
-          ? 'credentials'
-          : res.needsProfile || res.user?.needsProfile
-            ? 'profile'
-            : 'done'
-      );
+      setAuthStep('done');
     } catch (err) {
       setError(err.message);
     }
@@ -493,13 +486,7 @@ export default function App() {
       setEmail(res.user.email || '');
       setEmergencyContact(res.user.emergency_contact || '');
       setSocialPrompt(null);
-      setAuthStep(
-        res.needsCredentials || res.user?.needsCredentials
-          ? 'credentials'
-          : res.needsProfile || res.user?.needsProfile
-            ? 'profile'
-            : 'done'
-      );
+      setAuthStep('done');
     } catch (err) {
       setError(err.message);
     }

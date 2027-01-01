@@ -161,6 +161,45 @@ test('Driver only sees/accepts matching vehicle type, hides other bookings while
     assert.equal(pub.appConfig.themeMode, 'dark');
     assert.equal(pub.appConfig.androidTemplate, 'tn_ride_dark');
     assert.deepEqual(pub.appConfig.approvedScreens, ['home', 'tracking', 'profile']);
+
+    // Driver registration requires Admin approval before going online
+    const regRes = await fetch(`${baseUrl}/api/v1/auth/driver-register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Karthik Driver',
+        phone: '9777777701',
+        otp: '1234',
+        vehicleType: 'sedan',
+        vehicleNumber: 'TN-24-CD-4455',
+        licenseNumber: 'TN2420260004455',
+        vehicleModel: 'Swift Dzire',
+      }),
+    });
+    assert.equal(regRes.status, 201);
+    const regData = await regRes.json();
+    assert.equal(regData.approvalStatus, 'pending');
+
+    const onlineBeforeApproval = await fetch(`${baseUrl}/api/v1/driver/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regData.token}` },
+      body: JSON.stringify({ isOnline: true, lat: 12.4231, lng: 78.2169 }),
+    });
+    assert.equal(onlineBeforeApproval.status, 403);
+
+    const approveRes = await fetch(`${baseUrl}/api/v1/admin/drivers/${regData.user.id}/approve`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adm.token}` },
+      body: JSON.stringify({ status: 'approved' }),
+    });
+    assert.equal(approveRes.status, 200);
+
+    const onlineAfterApproval = await fetch(`${baseUrl}/api/v1/driver/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regData.token}` },
+      body: JSON.stringify({ isOnline: true, lat: 12.4231, lng: 78.2169 }),
+    });
+    assert.equal(onlineAfterApproval.status, 200);
   } finally {
     await redisSvc.setDriverActiveTrip('33333333-3333-4333-8333-333333333331', null);
     await new Promise((resolve) => server.close(resolve));
