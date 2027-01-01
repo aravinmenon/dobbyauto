@@ -154,6 +154,7 @@ router.post('/', requireAuth, requireRole('customer'), async (req, res, next) =>
       goodsDetails: z.string().max(200).optional().or(z.literal('')),
       scheduledAt: z.string().max(40).optional().or(z.literal('')),
       rentalHours: z.number().int().min(1).max(24).optional(),
+      preferredDriverId: z.string().min(1).max(80).optional().or(z.literal('')),
     });
 
     const parsed = bookSchema.safeParse(req.body);
@@ -230,6 +231,9 @@ router.post('/', requireAuth, requireRole('customer'), async (req, res, next) =>
       ]
     );
     const trip = rows[0];
+    if (d.preferredDriverId) {
+      trip.preferred_driver_id = d.preferredDriverId;
+    }
     const invoiceNumber = `INV-${String(trip.id).slice(0, 8).toUpperCase()}`;
     trip.invoice_number = invoiceNumber;
     trip.fare_breakdown = fare;
@@ -475,6 +479,8 @@ router.post('/:id/rate', requireAuth, requireRole('customer'), async (req, res, 
       .object({
         stars: z.number().int().min(1).max(5),
         comment: z.string().max(300).optional(),
+        tipAmount: z.number().min(0).max(500).optional(),
+        compliments: z.array(z.string().max(40)).max(6).optional(),
       })
       .safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Invalid rating' });
@@ -488,6 +494,7 @@ router.post('/:id/rate', requireAuth, requireRole('customer'), async (req, res, 
       return res.status(400).json({ error: 'Only completed trips can be rated' });
     }
 
+    const tipAmount = Number(parsed.data.tipAmount || 0);
     await db.withTransaction(async (client) => {
       await client.query(
         `INSERT INTO ratings (trip_id, from_user_id, to_user_id, stars, comment)
@@ -504,7 +511,19 @@ router.post('/:id/rate', requireAuth, requireRole('customer'), async (req, res, 
       );
     });
 
-    return res.status(201).json({ ok: true });
+    if (tipAmount > 0) {
+      trip.tip_amount = tipAmount;
+      const { getDemoState } = require('../config/demoStore');
+      const drv = (getDemoState().drivers || []).find((x) => x.user_id === trip.driver_id);
+      if (drv) {
+        drv.wallet_balance = (Number(drv.wallet_balance || 0) + tipAmount).toFixed(2);
+      }
+    }
+    if (Array.isArray(parsed.data.compliments) && parsed.data.compliments.length) {
+      trip.compliments = parsed.data.compliments;
+    }
+
+    return res.status(201).json({ ok: true, tipAmount, compliments: trip.compliments || [] });
   } catch (err) {
     if (err.code === '23505') return res.status(409).json({ error: 'Trip already rated' });
     return next(err);

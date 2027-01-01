@@ -987,6 +987,78 @@ router.delete('/favourites/:id', requireAuth, async (req, res, next) => {
   }
 });
 
+// Book Same / Favorite Driver (RedTaxi / Uber / Rapido concept)
+router.get('/favorite-drivers', requireAuth, async (req, res, next) => {
+  try {
+    const { getDemoState } = require('../config/demoStore');
+    const redisSvc = require('../config/redis');
+    const state = getDemoState();
+    state.favorite_drivers = state.favorite_drivers || [];
+    const saved = state.favorite_drivers.filter((f) => f.customerId === req.user.id);
+    const drivers = [];
+    for (const entry of saved) {
+      const userRes = await db.query('SELECT id, name, phone FROM users WHERE id = $1', [entry.driverId]);
+      const drvRes = await db.query('SELECT * FROM drivers WHERE user_id = $1', [entry.driverId]);
+      const u = userRes.rows[0];
+      const d = drvRes.rows[0];
+      if (!u || !d) continue;
+      const meta = await redisSvc.getDriverMeta(d.user_id);
+      drivers.push({
+        driverId: d.user_id,
+        name: u.name || 'Driver',
+        phone: u.phone || null,
+        vehicleType: d.vehicle_type,
+        vehicleNumber: d.vehicle_number,
+        vehicleModel: d.vehicle_model || null,
+        ratingAvg: Number(d.rating_avg || 5),
+        approvalStatus: d.approval_status,
+        isOnline: Boolean(d.is_online),
+        isBusy: Boolean(meta?.activeTripId),
+        savedAt: entry.createdAt,
+      });
+    }
+    return res.json({ drivers });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/favorite-drivers', requireAuth, async (req, res, next) => {
+  try {
+    const parsed = z.object({ driverId: z.string().min(1) }).safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid driverId' });
+    const { getDemoState } = require('../config/demoStore');
+    const state = getDemoState();
+    state.favorite_drivers = state.favorite_drivers || [];
+    const exists = state.favorite_drivers.find(
+      (f) => f.customerId === req.user.id && f.driverId === parsed.data.driverId
+    );
+    if (!exists) {
+      state.favorite_drivers.unshift({
+        customerId: req.user.id,
+        driverId: parsed.data.driverId,
+        createdAt: new Date().toISOString(),
+      });
+    }
+    return res.status(201).json({ ok: true });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.delete('/favorite-drivers/:driverId', requireAuth, async (req, res, next) => {
+  try {
+    const { getDemoState } = require('../config/demoStore');
+    const state = getDemoState();
+    state.favorite_drivers = (state.favorite_drivers || []).filter(
+      (f) => !(f.customerId === req.user.id && f.driverId === req.params.driverId)
+    );
+    return res.json({ ok: true });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.post('/admin-forgot', async (req, res) => {
   const phone = normalizePhone(req.body?.phone);
   if (phone.length !== 10) return res.status(400).json({ error: 'Enter a valid 10-digit mobile number' });

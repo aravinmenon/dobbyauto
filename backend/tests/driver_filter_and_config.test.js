@@ -200,6 +200,45 @@ test('Driver only sees/accepts matching vehicle type, hides other bookings while
       body: JSON.stringify({ isOnline: true, lat: 12.4231, lng: 78.2169 }),
     });
     assert.equal(onlineAfterApproval.status, 200);
+
+    // Book Same / Favorite Driver (RedTaxi / Uber / Rapido concept)
+    const favCust = await fetch(`${baseUrl}/api/v1/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone: '9888888809', role: 'customer', otp: '1234' }),
+    }).then((r) => r.json());
+
+    const saveFav = await fetch(`${baseUrl}/api/v1/auth/favorite-drivers`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${favCust.token}` },
+      body: JSON.stringify({ driverId: regData.user.id }),
+    });
+    assert.equal(saveFav.status, 201);
+
+    const listFav = await fetch(`${baseUrl}/api/v1/auth/favorite-drivers`, {
+      headers: { Authorization: `Bearer ${favCust.token}` },
+    }).then((r) => r.json());
+    assert.equal(listFav.drivers.length, 1);
+    assert.equal(listFav.drivers[0].driverId, regData.user.id);
+
+    const prefBook = await fetch(`${baseUrl}/api/v1/trips`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${favCust.token}` },
+      body: JSON.stringify({
+        pickupLat: 12.4231,
+        pickupLng: 78.2169,
+        pickupAddress: 'Kaveripattinam Bus Stand',
+        dropLat: 12.4292,
+        dropLng: 78.2175,
+        dropAddress: 'Krishnagiri Road Junction',
+        vehicleType: 'sedan',
+        tripType: 'local',
+        paymentMethod: 'cash',
+        preferredDriverId: regData.user.id,
+      }),
+    }).then((r) => r.json());
+    assert.equal(prefBook.notifiedDrivers.length, 1);
+    assert.equal(prefBook.notifiedDrivers[0].driverId, regData.user.id);
   } finally {
     await redisSvc.setDriverActiveTrip('33333333-3333-4333-8333-333333333331', null);
     await new Promise((resolve) => server.close(resolve));

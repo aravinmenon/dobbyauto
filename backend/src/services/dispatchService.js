@@ -65,6 +65,68 @@ async function dispatchRound(trip, roundIdx = 0) {
     Array.isArray(trip.dispatch_notified) ? trip.dispatch_notified : []
   );
 
+  // Priority Round (-1): if customer requested a specific favorite driver, notify them first
+  if (roundIdx === 0 && trip.preferred_driver_id && !trip.preferred_dispatched) {
+    trip.preferred_dispatched = true;
+    const prefId = trip.preferred_driver_id;
+    const meta = await redisSvc.getDriverMeta(prefId);
+    const userRes = await db.query('SELECT id, name, phone, fcm_token FROM users WHERE id = $1', [prefId]);
+    const profRes = await db.query('SELECT * FROM drivers WHERE user_id = $1', [prefId]);
+    const u = userRes.rows[0];
+    const p = profRes.rows[0];
+    if (u && p && p.approval_status === 'approved' && p.is_online && p.vehicle_type === trip.vehicle_type && !meta?.activeTripId) {
+      const roundSec = getRoundSeconds();
+      alreadyNotified.add(prefId);
+      const io = getIO();
+      io?.to(`driver:${prefId}`).emit('trip:new_request', {
+        tripId: trip.id,
+        pickupAddress: trip.pickup_address,
+        dropAddress: trip.drop_address,
+        pickupLat: trip.pickup_lat,
+        pickupLng: trip.pickup_lng,
+        estimatedKm: trip.estimated_km,
+        estimatedFare: trip.estimated_fare,
+        distanceToPickupKm: 0,
+        paymentMethod: trip.payment_method,
+        tripType: trip.trip_type,
+        pickupNote: trip.pickup_note,
+        riderName: trip.rider_name,
+        riderPhone: trip.rider_phone,
+        passengerCount: trip.passenger_count,
+        goodsDetails: trip.goods_details,
+        scheduledAt: trip.scheduled_at,
+        preferredDriverRequest: true,
+        expiresInSec: roundSec,
+      });
+      if (u.fcm_token) {
+        sendPushNotification(
+          u.fcm_token,
+          'Priority Ride Request',
+          `Repeat customer requested you: ${trip.pickup_address} -> ${trip.drop_address}`,
+          { tripId: trip.id, type: 'ride_request', preferred: true },
+          { channelId: 'ride_requests', sound: 'ride_alert' }
+        );
+      }
+      const driverAlerts = [];
+      if (u.phone) {
+        const sent = await notifyPhone(u.phone, rideRequestText(trip));
+        driverAlerts.push({ driverId: prefId, ...publicNotifyResult(sent, { includeLinks: false }) });
+      }
+      const nextAt = new Date(Date.now() + roundSec * 1000).toISOString();
+      await db.query(
+        'UPDATE trips SET dispatch_round = $1, dispatch_next_at = $2, dispatch_notified = $3 WHERE id = $4',
+        [-1, nextAt, JSON.stringify(Array.from(alreadyNotified)), trip.id]
+      );
+      return {
+        radiusKm: 0,
+        preferredOnly: true,
+        notifiedDrivers: [{ driverId: prefId, distanceKm: 0, name: u.name || 'Driver', phone: u.phone || null, vehicleNumber: p.vehicle_number || null }],
+        driverAlerts,
+        exhausted: false,
+      };
+    }
+  }
+
   const nearby = await redisSvc.findNearbyDrivers(
     Number(trip.pickup_lat),
     Number(trip.pickup_lng),

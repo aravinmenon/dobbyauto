@@ -167,6 +167,8 @@ export default function App() {
   const [showNotifications, setShowNotifications] = useState(false);
   const [invoiceModal, setInvoiceModal] = useState(null);
   const [favourites, setFavourites] = useState([]);
+  const [favoriteDrivers, setFavoriteDrivers] = useState([]);
+  const [preferredDriverId, setPreferredDriverId] = useState('');
   const [supportCategory, setSupportCategory] = useState('booking');
   const [supportText, setSupportText] = useState('');
   const [rentalHours, setRentalHours] = useState(4);
@@ -185,14 +187,16 @@ export default function App() {
   const refreshAll = useCallback(async () => {
     if (!token) return;
     try {
-      const [meRes, activeRes, histRes, notifRes, favRes] = await Promise.all([
+      const [meRes, activeRes, histRes, notifRes, favRes, favDrvRes] = await Promise.all([
         apiRequest('/auth/me', { token }),
         apiRequest('/trips/active', { token }),
         apiRequest('/trips/history', { token }),
         apiRequest('/auth/notifications', { token }).catch(() => ({ notifications: [] })),
         apiRequest('/auth/favourites', { token }).catch(() => ({ favourites: [] })),
+        apiRequest('/auth/favorite-drivers', { token }).catch(() => ({ drivers: [] })),
       ]);
       setFavourites(favRes.favourites || []);
+      setFavoriteDrivers(favDrvRes.drivers || []);
       setNotifications(notifRes.notifications || []);
       setUser(meRes.user);
       if (meRes.user.name && meRes.user.name !== 'User' && meRes.user.name !== 'Rider') {
@@ -835,8 +839,10 @@ export default function App() {
           goodsDetails: vehicleType === 'suv' ? goodsDetails : '',
           scheduledAt: rideWhen === 'later' && scheduledAt ? new Date(scheduledAt).toISOString() : '',
           rentalHours: tripType === 'rental' ? rentalHours : undefined,
+          preferredDriverId: preferredDriverId || undefined,
         },
       });
+      setPreferredDriverId('');
       setActiveTrip(res.trip);
       setNavTab('trips');
       setBookingStep('home');
@@ -894,7 +900,7 @@ export default function App() {
       await apiRequest(`/trips/${completedTrip.id}/rate`, {
         method: 'POST',
         token,
-        body: { stars: ratingStars, comment: tipAmount ? `Tip ₹${tipAmount}` : '' },
+        body: { stars: ratingStars, tipAmount, comment: tipAmount ? `Tip ₹${tipAmount}` : '' },
       }).catch(() => { });
     }
     setCompletedTrip(null);
@@ -1362,6 +1368,25 @@ export default function App() {
               />
             ))}
           </div>
+          {completedTrip.driver_id && (
+            <button
+              type="button"
+              className="tn-btn-outline"
+              style={{ marginTop: 10, fontSize: 12, padding: '8px 12px' }}
+              onClick={async () => {
+                await apiRequest('/auth/favorite-drivers', {
+                  method: 'POST',
+                  token,
+                  body: { driverId: completedTrip.driver_id },
+                }).catch(() => {});
+                refreshAll();
+              }}
+            >
+              {favoriteDrivers.some((d) => d.driverId === completedTrip.driver_id)
+                ? '★ Saved as Favorite Driver'
+                : '☆ Save Same Driver for Next Ride'}
+            </button>
+          )}
         </div>
 
         <div className="tn-card">
@@ -1925,6 +1950,26 @@ export default function App() {
                     </div>
                   )}
                 </div>
+
+                {favoriteDrivers.filter((d) => d.vehicleType === vehicleType).length > 0 && (
+                  <div className="tn-card" style={{ display: 'grid', gap: 8 }}>
+                    <div style={{ fontWeight: 800, fontSize: 13 }}>Book Same / Favorite Driver (Optional)</div>
+                    <select
+                      className="tn-input"
+                      value={preferredDriverId}
+                      onChange={(e) => setPreferredDriverId(e.target.value)}
+                    >
+                      <option value="">Any nearest {vehicleType.toUpperCase()} driver</option>
+                      {favoriteDrivers
+                        .filter((d) => d.vehicleType === vehicleType)
+                        .map((d) => (
+                          <option key={d.driverId} value={d.driverId}>
+                            {d.name} ({d.vehicleNumber}) • {d.isOnline && !d.isBusy ? 'Online & Free' : d.isBusy ? 'On Trip' : 'Offline'}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                )}
 
                 <div className="tn-card" style={{ display: 'grid', gap: 8 }}>
                   <div style={{ fontWeight: 800, fontSize: 13 }}>{s.paymentMethod}</div>
