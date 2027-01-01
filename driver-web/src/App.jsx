@@ -273,6 +273,48 @@ export default function App() {
     };
   }, [token, refresh]);
 
+  // Push browser/WebView history state so Back navigates to previous screen instead of closing app
+  const backHandlerRef = useRef(null);
+  backHandlerRef.current = () => {
+    if (!token && loginMode !== 'password') { setLoginMode('password'); return true; }
+    if (profileEditing) { setProfileEditing(false); return true; }
+    if (tab !== 'home') { setTab('home'); return true; }
+    return false;
+  };
+
+  useEffect(() => {
+    const screenKey = !token && loginMode !== 'password'
+      ? `login:${loginMode}`
+      : profileEditing
+        ? 'profileEdit'
+        : tab !== 'home'
+          ? `tab:${tab}`
+          : 'root';
+    if (screenKey !== 'root' && window.history.state?.tnDrvScreen !== screenKey) {
+      window.history.pushState({ tnDrvScreen: screenKey }, '');
+    }
+  }, [token, loginMode, profileEditing, tab]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      backHandlerRef.current?.();
+    };
+    window.addEventListener('popstate', onPopState);
+    const capApp = window.Capacitor?.Plugins?.App;
+    let capListener = null;
+    if (capApp?.addListener) {
+      capListener = capApp.addListener('backButton', ({ canGoBack }) => {
+        const handled = backHandlerRef.current?.();
+        if (!handled && canGoBack) window.history.back();
+        else if (!handled && capApp.exitApp) capApp.exitApp();
+      });
+    }
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      capListener?.remove?.();
+    };
+  }, []);
+
   useEffect(() => {
     if (!incoming || activeTrip) {
       stopAlertLoop();

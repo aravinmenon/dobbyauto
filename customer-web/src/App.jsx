@@ -250,6 +250,55 @@ export default function App() {
       .catch(() => { });
   }, []);
 
+  // Push browser/WebView history state so Back navigates to previous screen instead of closing app
+  const backHandlerRef = useRef(null);
+  backHandlerRef.current = () => {
+    if (invoiceModal) { setInvoiceModal(null); return true; }
+    if (socialPrompt) { setSocialPrompt(null); return true; }
+    if (authStep === 'otp') { setAuthStep('phone'); return true; }
+    if (authStep === 'credentials' || authStep === 'profile') { setAuthStep('done'); return true; }
+    if (bookingStep === 'review') { setBookingStep('home'); return true; }
+    if (navTab !== 'home') { setNavTab('home'); return true; }
+    return false;
+  };
+
+  useEffect(() => {
+    const screenKey = invoiceModal
+      ? 'invoice'
+      : socialPrompt
+        ? 'social'
+        : authStep !== 'done' && authStep !== 'phone'
+          ? `auth:${authStep}`
+          : bookingStep === 'review'
+            ? 'review'
+            : navTab !== 'home'
+              ? `tab:${navTab}`
+              : 'root';
+    if (screenKey !== 'root' && window.history.state?.tnScreen !== screenKey) {
+      window.history.pushState({ tnScreen: screenKey }, '');
+    }
+  }, [invoiceModal, socialPrompt, authStep, bookingStep, navTab]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      backHandlerRef.current?.();
+    };
+    window.addEventListener('popstate', onPopState);
+    const capApp = window.Capacitor?.Plugins?.App;
+    let capListener = null;
+    if (capApp?.addListener) {
+      capListener = capApp.addListener('backButton', ({ canGoBack }) => {
+        const handled = backHandlerRef.current?.();
+        if (!handled && canGoBack) window.history.back();
+        else if (!handled && capApp.exitApp) capApp.exitApp();
+      });
+    }
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      capListener?.remove?.();
+    };
+  }, []);
+
   useEffect(() => {
     if (!token || !pickup.lat || !drop.lat) return undefined;
     const handle = setTimeout(async () => {
